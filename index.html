@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f6b45">
+  <meta name="referrer" content="no-referrer">
+  <title>Tiffin</title>
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="widget" hidden>
+    <h1>Do you want tiffin today?</h1>
+    <div class="answers">
+      <button id="yes" class="answer" aria-label="Yes" aria-pressed="false">✓</button>
+      <button id="no" class="answer" aria-label="No" aria-pressed="false">✗</button>
+    </div>
+    <div class="when">
+      <span id="date"></span>
+      <span id="day"></span>
+    </div>
+    <p id="status" role="status"></p>
+    <p id="total"></p>
+    <details>
+      <summary id="who"></summary>
+      <label id="reminder-row" hidden>Remind me at <input id="reminder" type="time"></label>
+      <button id="change" class="plain">Use a different private link</button>
+    </details>
+  </main>
+
+  <form id="setup" hidden>
+    <h1>Set up your widget</h1>
+    <label for="link">Paste your private link</label>
+    <input id="link" type="password" autocomplete="off" required>
+    <p id="setup-error" role="alert"></p>
+    <button class="save">Save</button>
+  </form>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  --page: #e9efe9; --card: #fff; --ink: #1d2721; --soft: #56635b; --line: #c3cec6;
+  --yes: #1f6b45; --no: #b3372c; --on: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #121814; --card: #1d2620; --ink: #eaf1ec; --soft: #a7b5ac; --line: #46544b;
+    --yes: #7fd3a4; --no: #ff9d92; --on: #121814;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; padding: 16px;
+  display: grid; place-items: center;
+  background: var(--page); color: var(--ink); font: 16px/1.4 system-ui, sans-serif;
+}
+/* Chrome sizes the extension popup to its content */
+body.popup { min-height: 0; padding: 0; background: var(--card); }
+main, form {
+  width: 100%; max-width: 360px; padding: 24px; text-align: center;
+  background: var(--card); border-radius: 20px;
+}
+h1 { margin: 0 0 20px; font-size: 22px; line-height: 1.25; text-wrap: balance; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.answers { display: flex; justify-content: center; gap: 32px; }
+.answer {
+  width: 88px; height: 88px; border-radius: 50%; border: 3px solid; background: none;
+  font-size: 40px; line-height: 1;
+}
+#yes { color: var(--yes); }
+#no { color: var(--no); }
+#yes[aria-pressed=true] { background: var(--yes); border-color: var(--yes); color: var(--on); }
+#no[aria-pressed=true] { background: var(--no); border-color: var(--no); color: var(--on); }
+
+.when { display: flex; gap: 12px; margin: 24px 0 16px; }
+.when span { flex: 1; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+#status { margin: 0; min-height: 45px; color: var(--soft); }
+#total { margin: 0; min-height: 25px; font-weight: 600; }
+
+details { margin-top: 16px; color: var(--soft); font-size: 14px; }
+summary { cursor: pointer; padding: 6px; }
+details label { display: block; margin: 8px 0; }
+.plain { border: 0; background: none; padding: 8px; text-decoration: underline; }
+
+form label { display: block; text-align: left; }
+form input { width: 100%; margin-top: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: none; }
+#setup-error { min-height: 22px; margin: 6px 0; color: var(--no); font-size: 14px; }
+.save { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--yes); color: var(--on); font-weight: 600; }
