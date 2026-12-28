@@ -38,9 +38,51 @@ button { cursor: pointer; }
 #no[aria-pressed=true] { background: var(--no); border-color: var(--no); color: var(--on); }
 
 .when { display: flex; gap: 12px; margin: 24px 0 16px; }
-.when span { flex: 1; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.when > * { flex: 1; }
+.when > span { padding: 10px 8px; border: 1px solid transparent; }
+.pick { position: relative; }
+.pick button {
+  position: relative; width: 100%; padding: 10px 8px;
+  border: 1px solid var(--soft); border-radius: 10px; background: var(--card);
+}
+.pick button::after { content: " ▾"; }
+/* Only here so that Chrome has a place to open its calendar */
+.pick input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
 #status { margin: 0; min-height: 45px; color: var(--soft); }
 #total { margin: 0; min-height: 25px; font-weight: 600; }
+
+#missed { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+h2 { margin: 0 0 8px; font-size: 14px; font-weight: 400; color: var(--soft); }
+#missed-days { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; font-size: 14px; }
+#missed-days button { min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 18px; background: none; }
+
+.bar { display: flex; justify-content: space-between; align-items: center; margin: -8px 0 20px; color: var(--soft); }
+.small {
+  min-height: 36px; padding: 4px 14px; border: 1px solid var(--yes); border-radius: 18px;
+  background: none; color: var(--yes); font-size: 14px; font-weight: 600;
+}
+.wide { width: 100%; min-height: 44px; margin-top: 16px; border-radius: 22px; }
+#remind-status { margin: 8px 0 0; color: var(--soft); font-size: 14px; }
+#remind-status:empty { display: none; }
+
+/* My tiffins */
+.month { display: flex; justify-content: center; align-items: center; gap: 8px; }
+select { font: inherit; color: inherit; padding: 8px 12px; border: 1px solid var(--soft); border-radius: 10px; background: var(--card); }
+.numbers { display: flex; margin: 20px 0 8px; }
+.numbers div { flex: 1; }
+dt { color: var(--soft); font-size: 14px; }
+dd { margin: 0; font-size: 22px; font-weight: 600; }
+.due { color: var(--no); }
+#mine-more, #mine-status { margin: 0 0 8px; color: var(--soft); font-size: 14px; }
+#mine-days { margin: 16px 0 0; padding: 0; list-style: none; }
+#mine-days li { border-top: 1px solid var(--line); }
+#mine-days li > * {
+  display: grid; grid-template-columns: 4em 2em 4em 1fr; align-items: center; width: 100%;
+  min-height: 44px; padding: 0; border: 0; background: none; text-align: left;
+}
+#mine-days .t { color: var(--soft); font-size: 14px; text-align: right; }
+#mine-days .y { color: var(--yes); }
+#mine-days .n { color: var(--no); }
 
 details { margin-top: 16px; color: var(--soft); font-size: 14px; }
 summary { cursor: pointer; padding: 6px; }

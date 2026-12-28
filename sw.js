@@ -7,6 +7,26 @@ self.addEventListener('install', event => {
 });
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
+// Reminders. The message is empty, so the words are chosen here.
+self.addEventListener('push', event => {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit' }).format(new Date()));
+  event.waitUntil(self.registration.showNotification('Tiffin', {
+    body: hour < 17 ? 'Do you want tiffin today?' : 'Did you have tiffin today? Tap to save your answer.',
+    icon: 'icon-192.png',
+    tag: 'tiffin', // A new reminder replaces the old one
+    renotify: true,
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find(client => client.url.startsWith(self.registration.scope));
+    return open ? open.focus() : self.clients.openWindow('./');
+  })());
+});
+
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
