@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1f6b45">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6b45" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b4a33" media="(prefers-color-scheme: dark)">
   <meta name="referrer" content="no-referrer">
   <title>Tiffin</title>
   <link rel="manifest" href="app.webmanifest">
@@ -11,64 +12,153 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="widget" hidden>
-    <div class="bar">
-      <span id="who"></span>
-      <button id="open-mine" class="small">My tiffins</button>
-    </div>
-    <h1 id="question">Do you want tiffin today?</h1>
-    <div class="answers">
-      <button id="yes" class="answer" aria-label="Yes" aria-pressed="false">✓</button>
-      <button id="no" class="answer" aria-label="No" aria-pressed="false">✗</button>
-    </div>
-    <div class="when">
-      <div class="pick">
-        <input id="picker" type="date" tabindex="-1" aria-hidden="true">
-        <button id="date" aria-describedby="pick-help"></button>
-        <span id="pick-help" hidden>Choose another day</span>
+  <svg hidden>
+    <symbol id="i-yes" viewBox="0 0 24 24"><path d="M5.5 12.5l4.5 4.5 8.5-9.5"/></symbol>
+    <symbol id="i-no" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4.5 10h15M8.5 3.5v4M15.5 3.5v4"/><rect x="4.5" y="5.5" width="15" height="14" rx="2"/></symbol>
+    <symbol id="i-tiffin" viewBox="0 0 24 24"><path d="M8.5 8.5V6a2 2 0 012-2h3a2 2 0 012 2v2.5M5.5 14h13"/><rect x="5.5" y="8.5" width="13" height="11" rx="2"/></symbol>
+  </svg>
+
+  <div class="app">
+    <main id="today" hidden>
+      <header>
+        <div class="top">
+          <span id="hello"></span>
+          <button id="open-settings" class="icon" aria-label="Settings"><svg><use href="#i-settings"/></svg></button>
+        </div>
+        <h1 id="question"></h1>
+        <div class="pick">
+          <input id="picker" type="date" tabindex="-1" aria-hidden="true">
+          <button id="date" title="Choose another day"><span id="date-text"></span><svg><use href="#i-down"/></svg></button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="answers">
+          <button id="yes" aria-pressed="false"><svg><use href="#i-yes"/></svg>Yes</button>
+          <button id="no" aria-pressed="false"><svg><use href="#i-no"/></svg>No</button>
+        </div>
+        <div class="line">
+          <p id="status" role="status"></p>
+          <button id="clear" class="text" hidden>Clear answer</button>
+        </div>
+        <button id="back" class="text" hidden>Back to today</button>
+        <div id="trouble" class="box" role="status" hidden>
+          <p id="trouble-text"></p>
+          <button id="retry" class="text">Try again</button>
+        </div>
+        <div id="notice" class="box warn" role="alert" hidden>
+          <p id="notice-text"></p>
+          <button id="notice-ok" class="text">OK</button>
+        </div>
+        <button id="missed" class="row" hidden>
+          <span class="lid blank"></span>
+          <span class="grow"><b id="missed-title"></b><small id="missed-days"></small></span>
+          <svg><use href="#i-right"/></svg>
+        </button>
+        <button id="month" class="row" hidden>
+          <span class="lid y"><svg><use href="#i-yes"/></svg></span>
+          <span class="grow"><b id="month-count"></b><small id="month-title"></small></span>
+          <strong id="month-amount"></strong>
+        </button>
+        <div id="remind-box" class="box" hidden>
+          <p>Get a reminder in the morning and at night if you have not answered.</p>
+          <button id="remind" class="solid">Turn on reminders</button>
+          <button id="remind-later" class="text">Not now</button>
+        </div>
+        <p id="remind-status" class="soft" role="status"></p>
       </div>
-      <span id="day"></span>
-    </div>
-    <p id="status" role="status"></p>
-    <button id="back" class="plain" hidden>Back to today</button>
-    <p id="total"></p>
-    <section id="missed" hidden>
-      <h2>Not answered</h2>
-      <div id="missed-days"></div>
-    </section>
-    <button id="remind" class="small wide" hidden>Turn on reminders</button>
-    <p id="remind-status" role="status"></p>
-    <details>
-      <summary>Settings</summary>
-      <label id="reminder-row" hidden>Remind me at <input id="reminder" type="time"></label>
-      <button id="remind-off" class="plain" hidden>Turn off reminders</button>
-      <button id="change" class="plain">Use a different private link</button>
-    </details>
-  </main>
+    </main>
 
-  <main id="mine" hidden>
-    <div class="bar">
-      <button id="close-mine" class="small">← Back</button>
-      <span id="mine-who"></span>
-    </div>
-    <label class="month"><span>Month</span> <select id="mine-month"></select></label>
-    <dl class="numbers">
-      <div><dt>Tiffins</dt><dd id="mine-count"></dd></div>
-      <div><dt>Bill</dt><dd id="mine-bill"></dd></div>
-      <div><dt>Balance</dt><dd id="mine-balance"></dd></div>
-    </dl>
-    <p id="mine-more"></p>
-    <p id="mine-status" role="status"></p>
-    <ul id="mine-days"></ul>
-  </main>
+    <main id="mine" hidden>
+      <header>
+        <div class="top months">
+          <button id="earlier" class="icon" aria-label="Earlier month"><svg><use href="#i-left"/></svg></button>
+          <h1 id="mine-title"></h1>
+          <button id="later" class="icon" aria-label="Later month"><svg><use href="#i-right"/></svg></button>
+        </div>
+        <p id="due-label"></p>
+        <p id="due"></p>
+        <div class="meter" aria-hidden="true"><i id="paid-bar"></i></div>
+        <p id="paid-text"></p>
+      </header>
+      <div class="content">
+        <p id="mine-status" class="soft" role="status"></p>
+        <ul class="counts">
+          <li><span class="lid y"><svg><use href="#i-yes"/></svg></span><b id="mine-count"></b><small>Tiffins</small></li>
+          <li><span class="lid n"><svg><use href="#i-no"/></svg></span><b id="mine-no"></b><small>No</small></li>
+          <li><span class="lid blank"></span><b id="mine-blank"></b><small>Not answered</small></li>
+        </ul>
+        <section>
+          <div id="weekdays" aria-hidden="true"></div>
+          <div id="calendar"></div>
+          <p id="calendar-help" class="soft">Tap a day to change it.</p>
+        </section>
+        <section id="history-box" hidden>
+          <h2>Tiffins by month</h2>
+          <div id="history"></div>
+        </section>
+        <section>
+          <h2>Bill</h2>
+          <dl id="bill"></dl>
+        </section>
+        <details>
+          <summary>Prices and answer times</summary>
+          <ul id="mine-days"></ul>
+        </details>
+      </div>
+    </main>
 
-  <form id="setup" hidden>
-    <h1>Set up your widget</h1>
-    <label for="link">Paste your private link</label>
-    <input id="link" type="password" autocomplete="off" required>
-    <p id="setup-error" role="alert"></p>
-    <button class="save">Save</button>
-  </form>
+    <main id="settings" hidden>
+      <header>
+        <div class="top">
+          <button id="close-settings" class="icon" aria-label="Back"><svg><use href="#i-left"/></svg></button>
+          <h1>Settings</h1>
+        </div>
+      </header>
+      <div class="content">
+        <div class="setting">
+          <span class="grow"><b>Your name</b><small id="who"></small></span>
+        </div>
+        <div id="push-row" class="setting" hidden>
+          <span class="grow"><b>Reminders</b><small id="push-state"></small></span>
+          <button id="push-toggle" class="text"></button>
+        </div>
+        <p id="push-status" class="soft" role="status"></p>
+        <label id="reminder-row" class="setting" hidden>
+          <span class="grow"><b>Daily reminder</b><small>Shows while Chrome is running</small></span>
+          <input id="reminder" type="time">
+        </label>
+        <div class="setting">
+          <span class="grow"><b>Private link</b><small>Connects this device to your sheet</small></span>
+          <button id="change" class="text">Change</button>
+        </div>
+      </div>
+    </main>
+
+    <form id="setup" hidden>
+      <header>
+        <div class="top">
+          <button id="close-setup" type="button" class="icon" aria-label="Back"><svg><use href="#i-left"/></svg></button>
+          <h1>Connect your sheet</h1>
+        </div>
+      </header>
+      <div class="content">
+        <label for="link">Paste your private link</label>
+        <input id="link" type="password" autocomplete="off" required>
+        <p id="setup-error" role="alert"></p>
+        <button class="solid">Save</button>
+      </div>
+    </form>
+
+    <nav id="tabs" hidden>
+      <button id="tab-today"><svg><use href="#i-tiffin"/></svg>Today</button>
+      <button id="tab-mine"><svg><use href="#i-calendar"/></svg>My tiffins</button>
+    </nav>
+  </div>
 
   <script src="app.js"></script>
 </body>

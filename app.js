@@ -1,5 +1,5 @@
 const ZONE = 'Asia/Kolkata'; // Same as TIMEZONE in Code.gs
-const SHOW_MISSED = 6;
+const EVENING = 17; // From this hour the question is "Did you have tiffin today?", the same as in sw.js
 const isExtension = location.protocol === 'chrome-extension:';
 const canPush = !isExtension && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const $ = id => document.getElementById(id);
@@ -13,19 +13,51 @@ const dayOf = date => format(date, { day: 'numeric', month: 'short', year: 'nume
 const shortDay = date => format(date, { day: 'numeric', month: 'short' });
 const monthOf = date => format(date, { month: 'short', year: 'numeric' });
 const timeOf = date => format(date, { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+const hourOf = date => Number(new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit' }).format(date));
 const rupees = amount => (amount < 0 ? '-₹' : '₹') + Math.abs(amount).toLocaleString('en-IN');
+const tiffins = count => count + (count === 1 ? ' tiffin' : ' tiffins');
 // Days are written like 2026-12-24, the same as in the date picker and the script.
 const keyOf = date => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(date);
 const dateOf = key => new Date(key + 'T12:00:00Z');
 const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))));
+const WORDS = { y: 'Yes', n: 'No' };
 
-let view = 'widget'; // 'widget', 'mine' or 'setup'
+const VIEWS = ['today', 'mine', 'settings', 'setup'];
+let view = 'today';
 let sending = false;
 let problem = '';
+let retryDelay = 15000;
+let retryTimer = 0;
 let picked = ''; // The day chosen by the user, or empty for today
 let shown = '';  // The day on the screen now
 let mineMonth = ''; // The month on the My tiffins page, or empty for the newest
 let mineProblem = '';
+
+function make(tag, name, ...children) {
+  const element = document.createElement(tag);
+  if (name) element.className = name;
+  element.append(...children);
+  return element;
+}
+
+// ---------- Moving between screens ----------
+// Today is always the first entry, so the phone's Back button leads there.
+function go(next) {
+  if (next === view) return;
+  const state = history.state || {};
+  if (next === 'today') {
+    view = next;
+    if (state.depth) history.go(-state.depth);
+  } else if ((view === 'mine' || next === 'mine') && state.depth) {
+    view = next;
+    history.replaceState({ view, depth: state.depth }, '');
+  } else {
+    view = next;
+    history.pushState({ view, depth: (state.depth || 0) + 1 }, '');
+  }
+  render();
+  scrollTo(0, 0);
+}
 
 // ---------- Setup ----------
 function readLink(text) {
@@ -46,13 +78,16 @@ function useLink(text) {
     if (waiting && !confirm(waiting + ' unsent answer(s) from ' + old.name + ' will be removed. Continue?')) return true;
     save('queue', []);
     save('days', {});
+    save('first', '');
     save('total', null);
     save('reports', {});
+    save('notice', '');
   }
   save('settings', settings);
   picked = '';
   mineMonth = '';
-  view = 'widget';
+  problem = '';
+  go('today');
   return true;
 }
 
@@ -70,12 +105,19 @@ async function post(params) {
 }
 
 function explain(error) {
-  if (/^NOT SAVED/.test(error.message)) return error.message + '.';
-  return navigator.onLine ? 'Could not reach the sheet.' : 'You are offline.';
+  console.warn('Tiffin:', error);
+  if (!navigator.onLine) return 'You are offline.';
+  if (!/^NOT SAVED/.test(error.message)) return 'Could not reach the sheet.';
+  if (/lock/i.test(error.message)) return 'The sheet is busy.';
+  if (/wrong key/.test(error.message)) return 'Your private link no longer works. Paste the new link in Settings.';
+  if (/unknown name|no column/.test(error.message)) return 'Your name is not in the sheet.';
+  if (/new version/.test(error.message)) return 'The Google script needs the new version.';
+  return 'The sheet had a problem.';
 }
 
 async function send() {
   if (!load('settings', null) || sending) return;
+  clearTimeout(retryTimer);
   sending = true;
   render();
   const sent = load('queue', []);
@@ -83,15 +125,23 @@ async function send() {
   try {
     const result = await post({ taps: sent.join(',') });
     ok = true;
-    problem = result.message.startsWith('One tap was skipped') ? result.message : '';
+    problem = '';
+    retryDelay = 15000;
     // Remove only what was sent, so a tap made in the meantime stays.
     save('queue', load('queue', []).filter(tap => !sent.includes(tap)));
     const now = new Date();
     save('total', { month: monthOf(now), count: result.count, amount: result.amount });
     if (!load('queue', []).length) setDays(result.days || load('days', {}));
+    save('first', result.first || '');
+    save('canClear', !!result.skipped); // Older scripts do not know how to clear a day
+    if (result.skipped && result.skipped.length) {
+      save('notice', [load('notice', ''), ...result.skipped.map(text => text + '.')].filter(Boolean).join(' '));
+    }
     if (result.pushKey) save('pushKey', result.pushKey);
   } catch (error) {
     problem = explain(error);
+    retryTimer = setTimeout(send, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 300000);
   }
   sending = false;
   render();
@@ -101,14 +151,18 @@ async function send() {
 }
 
 // ---------- Answers ----------
+// y is yes, n is no, c clears the day
 function answer(letter) {
   const now = new Date();
-  const today = keyOf(now);
-  const late = shown !== today;
+  const late = shown !== keyOf(now);
   save('queue', [...load('queue', []), letter + now.getTime() + (late ? '@' + shown : '')]);
-  setDays({ ...load('days', {}), [shown]: [letter, 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now)] });
+  const days = load('days', {});
+  if (letter === 'c') delete days[shown];
+  else days[shown] = [letter, 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now)];
+  setDays(days);
   if (late) picked = shown;
   problem = '';
+  retryDelay = 15000;
   render();
   send();
 }
@@ -127,7 +181,7 @@ function firstOpenDay(today) {
 
 // Blank days before today, starting from the first day this person ever answered.
 function missedDays(days, today) {
-  const start = Object.keys(days).sort()[0];
+  const start = [load('first', ''), ...Object.keys(days)].filter(Boolean).sort()[0];
   const missed = [];
   if (!start) return missed;
   const first = firstOpenDay(today);
@@ -151,7 +205,7 @@ async function loadReport() {
   try {
     const report = await post({ action: 'report', month });
     // A script from before this page answers without months.
-    if (!report.months) throw new Error('NOT SAVED: the Google script needs the new version');
+    if (!report.months) throw new Error('NOT SAVED: the script needs the new version');
     const reports = load('reports', {});
     reports[report.month] = { ...report, loaded: Date.now() };
     save('reports', reports);
@@ -160,70 +214,131 @@ async function loadReport() {
       mineProblem = '';
     }
   } catch (error) {
-    if (month === mineMonth) mineProblem = explain(error).replace('NOT SAVED: ', '');
+    if (month === mineMonth) mineProblem = explain(error);
   }
   render();
 }
 
 function openMine() {
-  history.pushState({ mine: true }, ''); // So the phone's Back button returns to the question
-  view = 'mine';
+  if (view === 'mine') return;
   mineMonth = '';
+  go('mine');
   loadReport();
-  scrollTo(0, 0);
+}
+
+function lid(letter) {
+  const element = make('span', 'lid ' + (letter || 'blank'));
+  if (letter) element.innerHTML = '<svg><use href="#i-' + (letter === 'y' ? 'yes' : 'no') + '"/></svg>';
+  return element;
 }
 
 function renderMine() {
   const reports = load('reports', {});
   const newest = Object.keys(reports).sort().pop();
-  const report = reports[mineMonth || newest];
-  $('mine-who').textContent = load('settings', {}).name;
+  const month = mineMonth || newest || keyOf(new Date()).slice(0, 7);
+  const report = reports[month];
+  const loading = mineProblem === 'Loading…';
 
-  const months = (reports[newest] || {}).months || [];
-  $('mine-month').replaceChildren(...months.map(([key, name]) => new Option(name, key)));
-  $('mine-month').value = mineMonth || newest || '';
-  $('mine-month').disabled = !months.length;
+  // Months, newest first
+  const months = ((reports[newest] || {}).months || []).map(m => m[0]);
+  const place = months.indexOf(month);
+  $('mine-title').textContent = format(dateOf(month + '-01'), { month: 'long', year: 'numeric' });
+  $('earlier').disabled = place === -1 || place === months.length - 1;
+  $('later').disabled = place < 1;
+  $('earlier').onclick = () => openMonth(months[place + 1]);
+  $('later').onclick = () => openMonth(months[place - 1]);
 
-  $('mine-count').textContent = report ? report.count : '–';
-  $('mine-bill').textContent = report ? rupees(report.bill) : '–';
-  $('mine-balance').textContent = report ? rupees(report.balance) : '–';
-  $('mine-balance').classList.toggle('due', !!report && report.balance > 0);
-  $('mine-more').textContent = report
-    ? 'No: ' + report.no + '  ·  Not answered: ' + report.blank + '  ·  Paid: ' + rupees(report.paid) : '';
+  // What is left to pay
+  const number = value => report ? String(value(report)) : '–';
+  const older = (report && report.older) || 0;
+  const due = report ? report.balance + older : 0;
+  const isNewest = place < 1;
+  $('due-label').textContent = due < 0 ? 'Paid in advance' : 'Left to pay' + (isNewest ? '' : ' up to this month');
+  $('due').textContent = report ? rupees(Math.abs(due)) : '–';
+  $('paid-bar').style.width = report && report.bill > 0 ? Math.min(100, 100 * report.paid / report.bill) + '%' : '0';
+  $('paid-text').textContent = report ? rupees(report.paid) + ' paid of ' + rupees(report.bill) + ' this month' +
+    (older > 0 ? ', and ' + rupees(older) + ' due from earlier months' : older < 0 ? ', and ' + rupees(-older) + ' paid extra earlier' : '') : '';
 
   let status = mineProblem;
-  if (report && mineProblem && mineProblem !== 'Loading…') {
+  if (report && mineProblem && !loading) {
     const loaded = new Date(report.loaded);
     status += ' Showing data from ' + shortDay(loaded) + ', ' + timeOf(loaded) + '.';
-  } else if (report && !mineProblem && !report.days.length) {
-    status = 'No answers in this month.';
   }
   $('mine-status').textContent = status;
-  $('mine-status').hidden = !status;
 
-  const open = firstOpenDay(keyOf(new Date()));
-  $('mine-days').replaceChildren(...(report ? report.days : []).map(([key, letter, price, time]) => {
-    const row = document.createElement(key >= open ? 'button' : 'div');
-    const cell = (text, name) => {
-      const span = document.createElement('span');
-      span.textContent = text;
-      span.className = name;
-      row.append(span);
-      return span;
-    };
-    cell(format(dateOf(key), { day: 'numeric' }) + ' ' + format(dateOf(key), { weekday: 'short' }), 'd');
-    cell(letter === 'y' ? '✓' : letter === 'n' ? '✗' : '–', 'mark ' + letter)
-      .setAttribute('aria-label', letter === 'y' ? 'Yes' : letter === 'n' ? 'No' : 'Blank');
-    cell(letter === 'y' ? rupees(price) : '', 'p');
-    cell(letter ? time : 'Not answered', 't');
-    if (key >= open) row.onclick = () => { show(key); history.back(); };
-    const item = document.createElement('li');
-    item.append(row);
-    return item;
+  $('mine-count').textContent = number(r => r.count);
+  $('mine-no').textContent = number(r => r.no);
+  $('mine-blank').textContent = number(r => r.blank);
+
+  renderCalendar(month, report);
+
+  // The last six months
+  const past = (report && report.history) || [];
+  const most = Math.max(1, ...past.map(h => h[1]));
+  $('history-box').hidden = past.length < 2;
+  $('history').replaceChildren(...past.map(([key, count]) => {
+    const bar = make('i');
+    bar.style.height = Math.round(80 * count / most) + 'px';
+    const button = make('button', '', String(count), bar, make('span', '', format(dateOf(key + '-01'), { month: 'short' })));
+    button.setAttribute('aria-label', format(dateOf(key + '-01'), { month: 'long', year: 'numeric' }) + ', ' + tiffins(count));
+    if (key === month) button.setAttribute('aria-current', 'true');
+    button.onclick = () => openMonth(key);
+    return button;
   }));
+
+  // The bill
+  const line = (label, amount, name) => make('div', name || '', make('dt', '', label), make('dd', '', rupees(amount)));
+  $('bill').replaceChildren(...(report ? [
+    line(tiffins(report.count), report.bill),
+    ...(report.payments || []).map(([day, amount]) => line('Paid' + (day ? ' on ' + shortDay(dateOf(day)) : ''), -amount)),
+    ...(older ? [line(older > 0 ? 'From earlier months' : 'Paid extra earlier', older)] : []),
+    line(due < 0 ? 'Paid in advance' : 'Left to pay', Math.abs(due), 'sum'),
+  ] : []));
+
+  $('mine-days').replaceChildren(...(report ? report.days : []).map(([key, letter, price, time]) => make('li', '',
+    make('span', '', format(dateOf(key), { weekday: 'short' }) + ' ' + format(dateOf(key), { day: 'numeric' })),
+    make('span', '', WORDS[letter] || '–'),
+    make('span', '', letter === 'y' ? rupees(price) : ''),
+    make('span', '', letter ? time : 'Not answered'))));
+}
+
+function openMonth(month) {
+  mineMonth = month;
+  loadReport();
+}
+
+function renderCalendar(month, report) {
+  const today = keyOf(new Date()), open = firstOpenDay(today);
+  const days = Object.fromEntries((report ? report.days : []).map(d => [d[0], d]));
+  const [year, number] = month.split('-').map(Number);
+  const cells = [];
+  for (let d = 1; d <= new Date(Date.UTC(year, number, 0)).getUTCDate(); d++) {
+    const key = month + '-' + String(d).padStart(2, '0');
+    const canOpen = !!report && key >= open && key <= today;
+    const cell = make(canOpen ? 'button' : 'div', key === today ? 'now' : '', String(d));
+    const [, letter, price, time] = days[key] || [];
+    if (days[key]) cell.append(lid(letter)); else cell.classList.add('none');
+    if (canOpen) {
+      cell.setAttribute('aria-label', [format(dateOf(key), { weekday: 'long', day: 'numeric', month: 'long' }),
+        WORDS[letter] || 'Not answered', letter === 'y' ? rupees(price) : '', time].filter(Boolean).join(', '));
+      cell.onclick = () => { show(key); go('today'); };
+    }
+    cells.push(cell);
+  }
+  const first = dateOf(month + '-01').getUTCDay();
+  if (cells.length) cells[0].style.gridColumnStart = (first + 6) % 7 + 1; // Weeks start on Monday
+  $('calendar').replaceChildren(...cells);
+  $('calendar-help').hidden = month < open.slice(0, 7) || !report;
 }
 
 // ---------- Reminders (phone) ----------
+const remindersOn = () => canPush && !!load('reminders', '') && Notification.permission === 'granted';
+
+function sayReminders(text) {
+  $('remind-status').textContent = text;
+  $('push-status').textContent = text;
+}
+
 async function subscribe() {
   const worker = await navigator.serviceWorker.ready;
   const options = { userVisibleOnly: true, applicationServerKey: load('pushKey', '') };
@@ -239,29 +354,29 @@ async function subscribe() {
 }
 
 async function turnOnReminders() {
-  const say = text => { $('remind-status').textContent = text; };
-  if (!load('pushKey', '')) return say('Not ready yet. Check your internet and try again.');
+  if (!load('pushKey', '')) return sayReminders('Not ready yet. Check your internet and try again.');
   if (await Notification.requestPermission() !== 'granted') {
-    return say('Notifications are blocked. Allow them for this page in Chrome’s site settings.');
+    return sayReminders('Notifications are blocked. Allow them for this page in Chrome’s site settings.');
   }
-  $('remind').disabled = true;
-  say('Turning on…');
+  $('remind').disabled = $('push-toggle').disabled = true;
+  sayReminders('Turning on…');
   try {
     const { endpoint } = await subscribe();
     await post({ action: 'subscribe', endpoint, test: 1 });
     save('reminders', load('settings', {}).name + ' ' + endpoint);
-    say('Reminders are on. A test notification is on its way.');
+    sayReminders('Reminders are on. A test notification is on its way.');
   } catch (error) {
-    say(/^NOT SAVED/.test(error.message) ? error.message.replace('NOT SAVED: ', 'Not turned on: ') + '.'
-      : 'Could not turn on reminders. Try again later.');
+    const failed = /failed \((\d+)\)/.exec(error.message);
+    sayReminders(failed ? 'The test notification failed (' + failed[1] + '). Try again later.'
+      : 'Could not turn on reminders. ' + explain(error));
   }
-  $('remind').disabled = false;
+  $('remind').disabled = $('push-toggle').disabled = false;
   render();
 }
 
 // The browser can replace its notification address, and the phone can change hands. Keep the script up to date.
 async function keepReminders() {
-  if (!canPush || !load('reminders', '') || Notification.permission !== 'granted') return;
+  if (!remindersOn()) return;
   try {
     const { endpoint } = await subscribe();
     const current = load('settings', {}).name + ' ' + endpoint;
@@ -275,7 +390,8 @@ async function keepReminders() {
 
 async function turnOffReminders() {
   save('reminders', '');
-  $('remind-status').textContent = 'Reminders are off.';
+  save('remindLater', true);
+  sayReminders('Reminders are off.');
   render();
   const worker = await navigator.serviceWorker.ready;
   const subscription = await worker.pushManager.getSubscription();
@@ -288,79 +404,97 @@ async function turnOffReminders() {
 function render() {
   const settings = load('settings', null);
   const now = settings ? view : 'setup';
-  for (const id of ['widget', 'mine', 'setup']) $(id).hidden = id !== now;
-  if (now === 'widget') renderWidget(settings);
+  for (const id of VIEWS) $(id).hidden = id !== now;
+  $('tabs').hidden = now !== 'today' && now !== 'mine';
+  for (const id of ['today', 'mine']) {
+    if (id === now) $('tab-' + id).setAttribute('aria-current', 'page'); else $('tab-' + id).removeAttribute('aria-current');
+  }
+  $('close-setup').hidden = !settings;
+  if (now === 'today') renderToday(settings);
   if (now === 'mine') renderMine();
+  if (now === 'settings') {
+    $('who').textContent = settings.name;
+    $('push-row').hidden = !canPush;
+    $('push-state').textContent = remindersOn() ? 'On, morning and night' : 'Off';
+    $('push-toggle').textContent = remindersOn() ? 'Turn off' : 'Turn on';
+  }
 }
 
-function renderWidget(settings) {
+function renderToday(settings) {
   const now = new Date();
   const today = keyOf(now);
   const days = load('days', {});
   shown = picked || today;
   const date = dateOf(shown);
-  $('question').textContent = picked
-    ? 'Did you have tiffin on ' + format(date, { weekday: 'short' }) + ', ' + shortDay(date) + '?'
-    : 'Do you want tiffin today?';
-  $('date').textContent = shortDay(date);
-  $('day').textContent = format(date, { weekday: 'long' });
+  $('hello').textContent = 'Hi ' + settings.name;
+  $('question').textContent = picked ? 'Did you have tiffin on ' + shortDay(date) + '?'
+    : hourOf(now) < EVENING ? 'Do you want tiffin today?' : 'Did you have tiffin today?';
+  $('date-text').textContent = format(date, { weekday: 'long' }) + ', ' + shortDay(date);
   $('picker').min = firstOpenDay(today);
   $('picker').max = today;
   $('picker').value = shown;
   $('back').hidden = !picked;
-  $('who').textContent = settings.name;
 
   const [letter, note] = days[shown] || ['', ''];
   $('yes').setAttribute('aria-pressed', letter === 'y');
   $('no').setAttribute('aria-pressed', letter === 'n');
+  $('clear').hidden = !letter || !load('canClear', false);
 
   const queue = load('queue', []);
-  const word = letter === 'y' ? 'YES' : 'NO';
-  const time = note ? ', ' + note.replace('Answered ', '') : '';
-  let status = letter ? word + ' saved' + time : 'Not answered yet';
-  if (queue.some(tap => dayOfTap(tap) === shown)) {
-    status = word + time + '. ' + (sending ? 'Sending…' : (problem || 'Not sent yet.') + ' Kept on this device.');
-  } else if (queue.length) {
-    status += '. ' + (sending ? 'Sending another day…' : (problem || 'Another day is not sent yet.') + ' Kept on this device.');
-  } else if (problem) {
-    status += '. ' + problem;
-  }
-  $('status').textContent = status;
+  const waiting = queue.some(tap => dayOfTap(tap) === shown);
+  const word = letter ? WORDS[letter] + ', ' : '';
+  const time = (note || '').replace('Answered ', '');
+  $('status').textContent = waiting ? (letter ? word : 'Cleared, ') + (sending ? 'saving…' : 'not sent yet')
+    : letter ? word + 'saved ' + (picked && !time.includes(',') ? 'at ' : picked ? 'on ' : 'at ') + time : 'Not answered yet';
 
-  const missed = missedDays(days, today);
+  // Not for the first try: it nearly always works
+  $('trouble').hidden = !problem;
+  $('trouble-text').textContent = problem + (queue.length
+    ? ' Your answer is kept on this device and will be sent again by itself.' : ' These are the last numbers from the sheet.');
+  $('retry').disabled = sending;
+  $('retry').textContent = sending ? 'Trying…' : 'Try again';
+  $('notice').hidden = !load('notice', '');
+  $('notice-text').textContent = load('notice', '');
+
+  const missed = missedDays(days, today).filter(key => key !== shown);
   $('missed').hidden = !missed.length;
-  $('missed-days').replaceChildren(...missed.slice(-SHOW_MISSED).map(key => {
-    const button = document.createElement('button');
-    button.textContent = shortDay(dateOf(key));
-    button.onclick = () => show(key);
-    return button;
-  }));
-  if (missed.length > SHOW_MISSED) $('missed-days').append('and ' + (missed.length - SHOW_MISSED) + ' earlier');
+  $('missed-title').textContent = missed.length + (missed.length === 1 ? ' day' : ' days') + ' to fill in';
+  $('missed-days').textContent = missed.slice(0, 3).map(key => shortDay(dateOf(key))).join(', ') + (missed.length > 3 ? '…' : '');
+  $('missed').onclick = () => { show(missed[0]); scrollTo(0, 0); };
 
   const total = load('total', null);
-  $('total').textContent = total && total.month === monthOf(now)
-    ? 'This month: ' + total.count + (total.count === 1 ? ' tiffin' : ' tiffins') + ', ' + rupees(total.amount)
-    : '';
+  const current = total && total.month === monthOf(now);
+  $('month').hidden = !current;
+  if (current) {
+    $('month-count').textContent = tiffins(total.count);
+    $('month-title').textContent = 'In ' + format(now, { month: 'long' });
+    $('month-amount').textContent = rupees(total.amount);
+  }
 
-  const on = canPush && !!load('reminders', '') && Notification.permission === 'granted';
-  $('remind').hidden = !canPush || on;
-  $('remind-off').hidden = !on;
+  $('remind-box').hidden = !canPush || remindersOn() || load('remindLater', false);
 }
 
 // ---------- Start ----------
+for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) $('weekdays').append(make('span', '', day));
 $('yes').onclick = () => answer('y');
 $('no').onclick = () => answer('n');
+$('clear').onclick = () => answer('c');
 $('date').onclick = () => $('picker').showPicker();
 $('picker').onchange = () => show($('picker').value);
 $('back').onclick = () => show('');
-$('open-mine').onclick = openMine;
-$('close-mine').onclick = () => history.back();
-$('mine-month').onchange = () => { mineMonth = $('mine-month').value; loadReport(); };
+$('retry').onclick = () => { retryDelay = 15000; send(); };
+$('notice-ok').onclick = () => { save('notice', ''); render(); };
+$('month').onclick = openMine;
+$('tab-mine').onclick = openMine;
+$('tab-today').onclick = () => { show(''); go('today'); };
+$('open-settings').onclick = () => { sayReminders(''); go('settings'); };
+$('close-settings').onclick = () => go('today');
+$('close-setup').onclick = () => history.back();
 $('remind').onclick = turnOnReminders;
-$('remind-off').onclick = turnOffReminders;
+$('remind-later').onclick = () => { save('remindLater', true); sayReminders('You can turn them on in Settings.'); render(); };
+$('push-toggle').onclick = () => remindersOn() ? turnOffReminders() : turnOnReminders();
 $('change').onclick = () => {
-  view = 'setup';
-  render();
+  go('setup');
   $('link').focus();
 };
 $('setup').onsubmit = event => {
@@ -375,13 +509,15 @@ $('setup').onsubmit = event => {
 
 function openLinkFromAddress() {
   if (location.hash.length < 2) return;
-  if (!useLink(location.hash)) $('setup-error').textContent = 'This private link is not complete.';
-  history.replaceState(null, '', location.pathname); // Take the key out of the address bar
+  const link = location.hash;
+  history.replaceState(history.state, '', location.pathname); // Take the key out of the address bar
+  if (!useLink(link)) $('setup-error').textContent = 'This private link is not complete.';
 }
+if (history.state && VIEWS.includes(history.state.view)) view = history.state.view; // Reloaded on another screen
 openLinkFromAddress();
 window.addEventListener('hashchange', () => { openLinkFromAddress(); render(); send(); });
 window.addEventListener('popstate', event => {
-  view = event.state && event.state.mine ? 'mine' : 'widget';
+  view = (event.state && event.state.view) || 'today';
   render();
 });
 window.addEventListener('online', () => { send(); if (view === 'mine') loadReport(); });
@@ -392,7 +528,7 @@ document.addEventListener('visibilitychange', () => {
   send();
   if (view === 'mine') loadReport();
 });
-setInterval(() => { if (view === 'widget') render(); }, 60000); // Moves on to the next day at midnight
+setInterval(() => { if (view === 'today') render(); }, 60000); // Moves on to the next day at midnight
 
 if (isExtension) {
   document.body.classList.add('popup');
@@ -402,9 +538,6 @@ if (isExtension) {
 } else if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');
 }
-if (history.state && history.state.mine) { // Reloaded on the My tiffins page
-  view = 'mine';
-  loadReport();
-}
 render();
 send();
+if (view === 'mine') loadReport();
