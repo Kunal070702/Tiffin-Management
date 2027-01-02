@@ -98,6 +98,7 @@ function useLink(text) {
     if (waiting && !confirm(waiting + ' unsent answer(s) from ' + old.name + ' will be removed. Continue?')) return true;
     save('queue', []);
     save('days', {});
+    save('lunch', {});
     save('first', '');
     save('total', null);
     save('reports', {});
@@ -157,7 +158,10 @@ async function send() {
     save('queue', load('queue', []).filter(tap => !sent.includes(tap)));
     const now = new Date();
     save('total', { month: monthOf(now), count: result.count, amount: result.amount });
-    if (!load('queue', []).length) setDays(result.days || load('days', {}));
+    if (!load('queue', []).length) {
+      setDays(result.days || load('days', {}));
+      save('lunch', result.lunch || {});
+    }
     save('first', result.first || '');
     save('canClear', !!result.skipped); // Older scripts do not know how to clear a day
     if (result.skipped && result.skipped.length) {
@@ -177,15 +181,22 @@ async function send() {
 }
 
 // ---------- Answers ----------
-// y is yes, n is no, o is no tiffin today, c clears the day
+// y is yes, n is no, o is no tiffin today, c clears dinner, l is lunch yes, u is lunch no
 function answer(letter) {
   const now = new Date();
   const late = shown !== keyOf(now);
   save('queue', [...load('queue', []), letter + now.getTime() + (late ? '@' + shown : '')]);
-  const days = load('days', {});
-  if (letter === 'c') delete days[shown];
-  else days[shown] = [letter, 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now)];
-  setDays(days);
+  if (letter === 'l' || letter === 'u') {
+    const lunch = load('lunch', {});
+    if (letter === 'u') delete lunch[shown];
+    else lunch[shown] = 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now);
+    save('lunch', lunch);
+  } else {
+    const days = load('days', {});
+    if (letter === 'c') delete days[shown];
+    else days[shown] = [letter, 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now)];
+    setDays(days);
+  }
   if (late) picked = shown;
   problem = '';
   retryDelay = 15000;
@@ -393,11 +404,15 @@ function renderMine() {
     line(due < 0 ? 'Paid in advance' : 'Left to pay', Math.abs(due), 'sum'),
   ] : []));
 
-  $('mine-days').replaceChildren(...(report ? report.days : []).map(([key, letter, price, time]) => make('li', '',
-    make('span', '', format(dateOf(key), { weekday: 'short' }) + ' ' + format(dateOf(key), { day: 'numeric' })),
-    make('span', '', WORDS[letter] || '–'),
-    make('span', '', letter === 'y' ? rupees(price) : ''),
-    make('span', '', letter ? time : 'Not answered'))));
+  $('mine-days').replaceChildren(...(report ? report.days : []).map(([key, letter, price, time, lunch]) => {
+    const label = lunch ? (letter ? WORDS[letter] + ' + Lunch' : 'Lunch') : (WORDS[letter] || '–');
+    const note = letter ? time : (lunch ? 'Lunch ordered' : 'Not answered');
+    return make('li', '',
+      make('span', '', format(dateOf(key), { weekday: 'short' }) + ' ' + format(dateOf(key), { day: 'numeric' })),
+      make('span', '', label),
+      make('span', '', price > 0 ? rupees(price) : ''),
+      make('span', '', note));
+  }));
 }
 
 function openMonth(month) {
@@ -416,11 +431,12 @@ function renderCalendar(month, report) {
     const key = month + '-' + String(d).padStart(2, '0');
     const canOpen = !!report && key >= open && key <= today;
     const cell = make(canOpen ? 'button' : 'div', key === today ? 'now' : '', String(d));
-    const [, letter, price, time] = days[key] || [];
+    const [, letter, price, time, lunch] = days[key] || [];
     if (days[key]) cell.append(lid(letter)); else cell.classList.add('none');
+    if (lunch) cell.append(make('em', 'lunch-dot', '+L'));
     if (canOpen) {
       cell.setAttribute('aria-label', [format(dateOf(key), { weekday: 'long', day: 'numeric', month: 'long' }),
-      WORDS[letter] || 'Not answered', letter === 'y' ? rupees(price) : '', time].filter(Boolean).join(', '));
+      WORDS[letter] || 'Not answered', lunch ? 'Lunch ordered' : '', price > 0 ? rupees(price) : '', time].filter(Boolean).join(', '));
       cell.onclick = () => { show(key); go('today'); };
     }
     cells.push(cell);
@@ -554,11 +570,17 @@ function renderToday(settings) {
   $('clear').hidden = !letter || !load('canClear', false);
 
   const queue = load('queue', []);
-  const waiting = queue.some(tap => dayOfTap(tap) === shown);
+  const waiting = queue.some(tap => 'ynoc'.includes(tap[0]) && dayOfTap(tap) === shown);
   const word = letter ? WORDS[letter] + ', ' : '';
   const time = (note || '').replace('Answered ', '');
   $('status').textContent = waiting ? (letter ? word : 'Cleared, ') + (sending ? 'saving…' : 'not sent yet')
     : letter ? word + 'saved ' + (picked && !time.includes(',') ? 'at ' : picked ? 'on ' : 'at ') + time : 'Not answered yet';
+
+  const lunchNote = load('lunch', {})[shown] || '';
+  const lunchWaiting = queue.some(tap => (tap[0] === 'l' || tap[0] === 'u') && dayOfTap(tap) === shown);
+  $('lunch').setAttribute('aria-pressed', String(!!lunchNote));
+  $('lunch-state').textContent = lunchWaiting ? (lunchNote ? 'Yes, saving…' : 'No, saving…')
+    : lunchNote ? 'Yes · ' + lunchNote.replace('Answered ', '') : 'No (default)';
 
   // Not for the first try: it nearly always works
   $('trouble').hidden = !problem;
@@ -664,6 +686,7 @@ $('payment-form').onsubmit = async event => {
 $('yes').onclick = () => answer('y');
 $('no').onclick = () => answer('n');
 $('off').onclick = () => answer('o');
+$('lunch').onclick = () => answer(load('lunch', {})[shown] ? 'u' : 'l');
 $('clear').onclick = () => answer('c');
 $('date').onclick = () => $('picker').showPicker();
 $('picker').onchange = () => show($('picker').value);

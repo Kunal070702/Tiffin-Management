@@ -1,5 +1,5 @@
 // Web page only: lets the widget open with no internet.
-const CACHE = 'tiffin-3';
+const CACHE = 'tiffin-5';
 const FILES = ['./', 'app.js', 'style.css', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', event => {
