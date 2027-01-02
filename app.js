@@ -103,6 +103,7 @@ function useLink(text) {
     save('total', null);
     save('reports', {});
     save('upiId', '');
+    save('phone', '');
     save('notice', '');
   }
   save('settings', settings);
@@ -162,6 +163,7 @@ async function send() {
       setDays(result.days || load('days', {}));
       save('lunch', result.lunch || {});
     }
+    if (result.phone !== undefined) save('phone', result.phone);
     save('first', result.first || '');
     save('canClear', !!result.skipped); // Older scripts do not know how to clear a day
     if (result.skipped && result.skipped.length) {
@@ -246,6 +248,7 @@ async function loadReport() {
     const reports = load('reports', {});
     reports[report.month] = { ...report, loaded: Date.now() };
     save('reports', reports);
+    if (report.phone !== undefined) save('phone', report.phone);
     if (month === mineMonth) {
       mineMonth = report.month;
       mineProblem = '';
@@ -548,6 +551,13 @@ function render() {
   }
 }
 
+function closeCallMenu() {
+  $('call-menu').hidden = true;
+  $('call-btn').setAttribute('aria-expanded', 'false');
+  $('call-number-box').hidden = true;
+  $('call-copy').textContent = 'Copy';
+}
+
 function renderToday(settings) {
   const now = new Date();
   const today = keyOf(now);
@@ -555,6 +565,15 @@ function renderToday(settings) {
   shown = picked || today;
   const date = dateOf(shown);
   $('hello').textContent = 'Hi ' + settings.name;
+  const phone = load('phone', '').trim();
+  const dial = phone.replace(/[^\d+]/g, '');
+  $('call-wrap').hidden = !dial;
+  if (dial) {
+    $('call-direct').href = 'tel:' + dial;
+    $('call-number').textContent = phone;
+  } else {
+    closeCallMenu();
+  }
   $('question').textContent = picked ? 'Did you have tiffin on ' + shortDay(date) + '?'
     : hourOf(now) < EVENING ? 'Do you want tiffin today?' : 'Did you have tiffin today?';
   $('date-text').textContent = format(date, { weekday: 'long' }) + ', ' + shortDay(date);
@@ -611,6 +630,33 @@ function renderToday(settings) {
 
 // ---------- Start ----------
 for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) $('weekdays').append(make('span', '', day));
+$('call-btn').onclick = event => {
+  event.stopPropagation();
+  const open = $('call-menu').hidden;
+  $('call-menu').hidden = !open;
+  $('call-btn').setAttribute('aria-expanded', String(open));
+  if (!open) closeCallMenu();
+};
+$('call-view').onclick = () => {
+  $('call-number-box').hidden = !$('call-number-box').hidden;
+  $('call-copy').textContent = 'Copy';
+};
+$('call-copy').onclick = async () => {
+  const phone = load('phone', '').trim();
+  if (!phone) return;
+  try {
+    await navigator.clipboard.writeText(phone);
+  } catch (e) {
+    const tmp = make('textarea');
+    tmp.value = phone;
+    document.body.append(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    tmp.remove();
+  }
+  $('call-copy').textContent = 'Copied!';
+};
+$('call-direct').onclick = closeCallMenu;
 $('pay-now').onclick = event => {
   event.stopPropagation();
   const open = $('pay-menu').hidden;
@@ -620,6 +666,7 @@ $('pay-now').onclick = event => {
 };
 document.addEventListener('click', event => {
   if (!$('pay-menu').hidden && !event.target.closest('.pay-wrap')) closePayMenu();
+  if (!$('call-menu').hidden && !event.target.closest('.call-wrap')) closeCallMenu();
 });
 $('pay-upi-form').onsubmit = event => {
   event.preventDefault();

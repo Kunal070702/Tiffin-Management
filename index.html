@@ -48,6 +48,9 @@
       <path d="M8.5 8.5V6a2 2 0 012-2h3a2 2 0 012 2v2.5M5.5 14h13" />
       <rect x="5.5" y="8.5" width="13" height="11" rx="2" />
     </symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24">
+      <path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25c1.1.36 2.3.55 3.6.55a1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.55 3.55a1 1 0 01-.25 1l-2.2 2.25z" />
+    </symbol>
   </svg>
 
   <div class="app">
@@ -56,6 +59,19 @@
         <div class="top">
           <img class="brand-logo" src="icon-192.png" alt="">
           <span id="hello"></span>
+          <div id="call-wrap" class="call-wrap" hidden>
+            <button id="call-btn" class="call-pill" type="button" aria-expanded="false" aria-controls="call-menu"><svg>
+                <use href="#i-phone" />
+              </svg>Call</button>
+            <div id="call-menu" class="call-menu" hidden>
+              <a id="call-direct" class="solid" href="#">Direct call</a>
+              <button id="call-view" class="call-view-btn" type="button">View number</button>
+              <div id="call-number-box" class="call-number-box" hidden>
+                <span id="call-number"></span>
+                <button id="call-copy" class="text" type="button">Copy</button>
+              </div>
+            </div>
+          </div>
           <button id="open-settings" class="icon" aria-label="Settings"><svg>
               <use href="#i-settings" />
             </svg></button>
