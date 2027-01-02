@@ -155,7 +155,12 @@
           <div class="pay-wrap">
             <button id="pay-now" class="pay" type="button" aria-expanded="false" aria-controls="pay-menu" hidden>Pay now</button>
             <div id="pay-menu" class="pay-menu" role="menu" hidden>
+              <div id="pay-upi-info" class="call-number-box" hidden>
+                <span id="pay-upi-text"></span>
+                <button id="pay-copy-upi" class="text" type="button">Copy</button>
+              </div>
               <div id="pay-apps" class="pay-apps"></div>
+              <p id="pay-upi-help" class="soft" hidden>Enter a UPI ID to open your payment apps with the amount filled in.</p>
               <form id="pay-upi-form" class="pay-upi-form">
                 <input id="pay-upi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="UPI ID (name@bank)">
                 <button class="solid" type="submit">Pay</button>

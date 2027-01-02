@@ -669,14 +669,22 @@ nav button[aria-current] {
   top: calc(100% + 8px);
   right: 0;
   z-index: 20;
-  min-width: 230px;
+  min-width: 240px;
   max-width: calc(100vw - 40px);
-  padding: 6px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--card);
   color: var(--ink);
   box-shadow: 0 12px 28px rgb(0 0 0 / .24);
+}
+
+#pay-upi-info {
+  margin-bottom: 6px;
+}
+
+#pay-upi-help {
+  padding: 4px 6px 2px;
 }
 
 .pay-apps {

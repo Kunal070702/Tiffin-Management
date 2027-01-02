@@ -23,10 +23,10 @@ const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))
 const WORDS = { y: 'Yes', n: 'No', o: 'No tiffin' };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
 const PAY_APPS = [
-  ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'tez'],
-  ['PhonePe', 'com.phonepe.app', 'phonepe'],
-  ['Paytm', 'net.one97.paytm', 'paytmmp'],
-  ['BHIM', 'in.org.npci.upiapp', 'bhim'],
+  ['Google Pay', 'com.google.android.apps.nbu.paisa.user'],
+  ['PhonePe', 'com.phonepe.app'],
+  ['Paytm', 'net.one97.paytm'],
+  ['BHIM', 'in.org.npci.upiapp'],
 ];
 
 const VIEWS = ['today', 'mine', 'settings', 'setup'];
@@ -303,29 +303,52 @@ function upiQuery(upiId, upiName, due, month) {
   ].join('&');
 }
 
+async function copyText(text, button) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const tmp = make('textarea');
+    tmp.value = text;
+    document.body.append(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    tmp.remove();
+  }
+  button.textContent = 'Copied!';
+}
+
 function renderPayApps(upiId, upiName, due, month) {
   const isAndroid = /Android/i.test(navigator.userAgent);
   const hasUpi = UPI_RE.test(upiId);
-  const query = hasUpi ? upiQuery(upiId, upiName, due, month) : '';
-  const items = [];
-  if (hasUpi) {
-    const all = make('a', 'primary', 'All UPI apps');
-    all.href = 'upi://pay?' + query;
-    all.setAttribute('role', 'menuitem');
-    all.onclick = closePayMenu;
-    items.push(all);
-  }
-  PAY_APPS.forEach(([label, pkg, scheme]) => {
-    const link = make('a', '', label);
-    link.setAttribute('role', 'menuitem');
-    link.href = hasUpi && isAndroid
-      ? 'intent://pay?' + query + '#Intent;scheme=upi;package=' + pkg + ';action=android.intent.action.VIEW;end;'
-      : scheme + '://';
-    link.onclick = closePayMenu;
-    items.push(link);
-  });
-  $('pay-apps').replaceChildren(...items);
+  $('pay-upi-info').hidden = !hasUpi;
+  $('pay-upi-text').textContent = hasUpi ? upiId : '';
+  $('pay-copy-upi').textContent = 'Copy';
+  $('pay-apps').hidden = !hasUpi;
+  $('pay-upi-help').hidden = hasUpi;
   $('pay-upi-form').hidden = hasUpi;
+  if (!hasUpi) {
+    $('pay-apps').replaceChildren();
+    return;
+  }
+  const query = upiQuery(upiId, upiName, due, month);
+  const items = [];
+  const all = make('a', 'primary', 'All UPI apps');
+  all.href = 'upi://pay?' + query;
+  all.setAttribute('role', 'menuitem');
+  all.onclick = () => setTimeout(closePayMenu, 150);
+  items.push(all);
+  if (isAndroid) {
+    PAY_APPS.forEach(([label, pkg]) => {
+      const link = make('a', '', label);
+      link.setAttribute('role', 'menuitem');
+      link.href = 'intent://pay?' + query + '#Intent;scheme=upi;package=' + pkg +
+        ';action=android.intent.action.VIEW;end;';
+      link.onclick = () => setTimeout(closePayMenu, 150);
+      items.push(link);
+    });
+  }
+  $('pay-apps').replaceChildren(...items);
 }
 
 function lid(letter) {
@@ -462,6 +485,7 @@ function renderCalendar(month, report) {
 
 // ---------- Reminders (phone) ----------
 const remindersOn = () => canPush && !!load('reminders', '') && Notification.permission === 'granted';
+const remindersBlocked = () => canPush && Notification.permission === 'denied';
 
 function sayReminders(text) {
   $('remind-status').textContent = text;
@@ -549,7 +573,8 @@ function render() {
       btn.setAttribute('aria-pressed', btn.dataset.themePick === mode);
     });
     $('push-row').hidden = !canPush;
-    $('push-state').textContent = remindersOn() ? 'On, morning and night' : 'Off';
+    $('push-state').textContent = remindersOn() ? 'On, morning and night' : remindersBlocked() ? 'Blocked in browser settings' : 'Off';
+    $('push-toggle').hidden = remindersBlocked();
     $('push-toggle').textContent = remindersOn() ? 'Turn off' : 'Turn on';
     const localUpi = load('upiId', '');
     $('upi-input').value = localUpi;
@@ -635,7 +660,7 @@ function renderToday(settings) {
     $('month-amount').textContent = rupees(total.amount);
   }
 
-  $('remind-box').hidden = !canPush || remindersOn() || load('remindLater', false);
+  $('remind-box').hidden = !canPush || remindersOn() || remindersBlocked() || load('remindLater', false);
 }
 
 // ---------- Start ----------
@@ -651,22 +676,15 @@ $('call-view').onclick = () => {
   $('call-number-box').hidden = !$('call-number-box').hidden;
   $('call-copy').textContent = 'Copy';
 };
-$('call-copy').onclick = async () => {
-  const phone = load('phone', '').trim();
-  if (!phone) return;
-  try {
-    await navigator.clipboard.writeText(phone);
-  } catch (e) {
-    const tmp = make('textarea');
-    tmp.value = phone;
-    document.body.append(tmp);
-    tmp.select();
-    document.execCommand('copy');
-    tmp.remove();
-  }
-  $('call-copy').textContent = 'Copied!';
+$('call-copy').onclick = () => copyText(load('phone', '').trim(), $('call-copy'));
+$('call-direct').onclick = () => setTimeout(closeCallMenu, 150);
+$('pay-copy-upi').onclick = () => {
+  const reports = load('reports', {});
+  const newest = Object.keys(reports).sort().pop();
+  const report = reports[mineMonth || newest || keyOf(new Date()).slice(0, 7)];
+  const upiId = load('upiId', '').trim() || ((report && report.upiId) || '').trim();
+  copyText(upiId, $('pay-copy-upi'));
 };
-$('call-direct').onclick = closeCallMenu;
 $('pay-now').onclick = event => {
   event.stopPropagation();
   const open = $('pay-menu').hidden;
