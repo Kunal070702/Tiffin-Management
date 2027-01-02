@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Tiffin",
+  "name": "The Tiffin Box",
   "version": "1.0",
   "description": "Do you want tiffin today? Saves your answer to your Google Sheet.",
   "icons": { "128": "icon-192.png" },
-  "action": { "default_popup": "index.html", "default_title": "Tiffin" },
+  "action": { "default_popup": "index.html", "default_title": "The Tiffin Box" },
   "background": { "service_worker": "background.js" },
   "permissions": ["alarms", "notifications", "storage"],
   "host_permissions": ["https://script.google.com/*", "https://script.googleusercontent.com/*"]

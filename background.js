@@ -22,7 +22,7 @@ chrome.alarms.onAlarm.addListener(async () => {
   }).format(new Date());
   if (answeredDay === today) return;
   chrome.notifications.create('tiffin', {
-    type: 'basic', iconUrl: 'icon-192.png', title: 'Tiffin', message: 'Do you want tiffin today?',
+    type: 'basic', iconUrl: 'icon-192.png', title: 'The Tiffin Box', message: 'Do you want tiffin today?',
   });
 });
 

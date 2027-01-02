@@ -7,7 +7,8 @@
   <meta name="theme-color" content="#1f6b45" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1b4a33" media="(prefers-color-scheme: dark)">
   <meta name="referrer" content="no-referrer">
-  <title>Tiffin</title>
+  <meta name="apple-mobile-web-app-title" content="The Tiffin Box">
+  <title>The Tiffin Box</title>
   <link rel="manifest" href="app.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -125,21 +126,22 @@
             <p id="due-label"></p>
             <p id="due"></p>
           </div>
-          <a id="pay-now" class="pay" hidden>Pay now</a>
+          <div class="pay-wrap">
+            <button id="pay-now" class="pay" type="button" aria-expanded="false" aria-controls="pay-menu" hidden>Pay now</button>
+            <div id="pay-menu" class="pay-menu" role="menu" hidden>
+              <div id="pay-apps" class="pay-apps"></div>
+              <form id="pay-upi-form" class="pay-upi-form">
+                <input id="pay-upi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="UPI ID (name@bank)">
+                <button class="solid" type="submit">Pay</button>
+              </form>
+              <p id="pay-upi-error" class="soft bad" role="alert"></p>
+            </div>
+          </div>
         </div>
         <div class="meter" aria-hidden="true"><i id="paid-bar"></i></div>
         <p id="paid-text"></p>
       </header>
       <div class="content">
-        <div id="pay-box" class="box" hidden>
-          <p><b>Choose a payment app</b></p>
-          <div id="pay-apps" class="pay-apps"></div>
-          <form id="pay-upi-form" class="upi-row">
-            <input id="pay-upi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Or enter UPI ID (name@bank)">
-            <button class="solid">Pay</button>
-          </form>
-          <p id="pay-upi-error" class="soft bad" role="alert"></p>
-        </div>
         <p id="mine-status" class="soft" role="status"></p>
         <ul class="counts">
           <li><span class="lid y"><svg>
@@ -160,7 +162,31 @@
           <div id="history"></div>
         </section>
         <section>
-          <h2>Bill</h2>
+          <div class="section-head">
+            <h2>Bill</h2>
+            <button id="open-pay-form" class="text" type="button" hidden>+ Add payment</button>
+          </div>
+          <form id="payment-form" class="box payment-form" hidden>
+            <div class="pay-fields">
+              <label>
+                <span>Amount (₹)</span>
+                <input id="pay-amount" type="number" inputmode="decimal" min="1" step="any" required>
+              </label>
+              <label>
+                <span>Date paid</span>
+                <input id="pay-date" type="date" required>
+              </label>
+              <label>
+                <span>For month</span>
+                <select id="pay-month" required></select>
+              </label>
+            </div>
+            <p id="payment-status" class="soft" role="status"></p>
+            <div class="pay-actions">
+              <button id="save-payment" class="solid" type="submit">Save payment</button>
+              <button id="cancel-payment" class="text" type="button">Cancel</button>
+            </div>
+          </form>
           <dl id="bill"></dl>
         </section>
         <details>

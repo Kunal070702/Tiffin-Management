@@ -1,6 +1,6 @@
 {
-  "name": "Tiffin",
-  "short_name": "Tiffin",
+  "name": "The Tiffin Box",
+  "short_name": "The Tiffin Box",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

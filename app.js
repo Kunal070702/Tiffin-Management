@@ -235,20 +235,60 @@ async function loadReport() {
 function openMine() {
   if (view === 'mine') return;
   mineMonth = '';
-  $('pay-box').hidden = true;
+  closePayMenu();
+  closePaymentForm();
   go('mine');
   loadReport();
 }
 
-function upiUrl(upiId, upiName, due, month) {
+function closePayMenu() {
+  $('pay-menu').hidden = true;
+  $('pay-now').setAttribute('aria-expanded', 'false');
+  $('pay-upi-error').textContent = '';
+}
+
+function closePaymentForm() {
+  $('payment-form').hidden = true;
+  $('payment-status').textContent = '';
+  $('payment-status').classList.remove('bad');
+}
+
+function upiQuery(upiId, upiName, due, month) {
   const note = 'Tiffin ' + format(dateOf(month + '-01'), { month: 'short', year: 'numeric' }) + ' - ' + load('settings', {}).name;
-  return 'upi://pay?' + [
+  return [
     'pa=' + encodeURIComponent(upiId).replace(/%40/g, '@'),
     'pn=' + encodeURIComponent((upiName || '').trim() || 'Tiffin'),
     'am=' + encodeURIComponent(Number.isInteger(due) ? String(due) : due.toFixed(2)),
     'cu=INR',
     'tn=' + encodeURIComponent(note),
   ].join('&');
+}
+
+function renderPayApps(upiId, upiName, due, month) {
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const hasUpi = UPI_RE.test(upiId);
+  const query = hasUpi ? upiQuery(upiId, upiName, due, month) : '';
+  const items = [];
+  if (hasUpi) {
+    const all = make('a', 'primary', 'All UPI apps');
+    all.href = 'upi://pay?' + query;
+    all.setAttribute('role', 'menuitem');
+    all.onclick = closePayMenu;
+    items.push(all);
+  }
+  PAY_APPS.forEach(([label, pkg, scheme]) => {
+    const link = make('a', '', label);
+    link.setAttribute('role', 'menuitem');
+    link.href = hasUpi && isAndroid
+      ? 'intent://pay?' + query + '#Intent;scheme=upi;package=' + pkg + ';action=android.intent.action.VIEW;end;'
+      : isAndroid
+        ? 'intent://#Intent;package=' + pkg + ';scheme=' + scheme + ';end;'
+        : scheme + '://';
+    link.onclick = closePayMenu;
+    items.push(link);
+  });
+  $('pay-apps').replaceChildren(...items);
+  $('pay-upi-form').hidden = hasUpi;
 }
 
 function lid(letter) {
@@ -283,24 +323,12 @@ function renderMine() {
   const localUpi = load('upiId', '').trim();
   const sheetUpi = ((report && report.upiId) || '').trim();
   const upiId = localUpi || sheetUpi;
-  const hasUpi = UPI_RE.test(upiId);
   const showPay = !!report && due > 0;
   $('pay-now').hidden = !showPay;
-  if (showPay && hasUpi) {
-    $('pay-now').href = upiUrl(upiId, report.upiName, due, month);
-    $('pay-now').onclick = null;
-    $('pay-box').hidden = true;
-  } else if (showPay) {
-    $('pay-now').href = '#pay-box';
-    $('pay-now').onclick = event => {
-      event.preventDefault();
-      $('pay-box').hidden = !$('pay-box').hidden;
-      $('pay-upi-error').textContent = '';
-    };
+  if (showPay) {
+    renderPayApps(upiId, report.upiName, due, month);
   } else {
-    $('pay-now').removeAttribute('href');
-    $('pay-now').onclick = null;
-    $('pay-box').hidden = true;
+    closePayMenu();
   }
   $('paid-bar').style.width = report && report.bill > 0 ? Math.min(100, 100 * report.paid / report.bill) + '%' : '0';
   $('paid-text').textContent = report ? rupees(report.paid) + ' paid of ' + rupees(report.bill) + ' this month' +
@@ -334,6 +362,16 @@ function renderMine() {
   }));
 
   // The bill
+  const monthList = (report && report.months) || [];
+  $('open-pay-form').hidden = !report || !monthList.length;
+  if (report && monthList.length) {
+    $('pay-month').replaceChildren(...monthList.map(([key, name]) => {
+      const opt = make('option', '', name);
+      opt.value = key;
+      if (key === month) opt.selected = true;
+      return opt;
+    }));
+  }
   const line = (label, amount, name) => make('div', name || '', make('dt', '', label), make('dd', '', rupees(amount)));
   $('bill').replaceChildren(...(report ? [
     line(tiffins(report.count), report.bill),
@@ -351,7 +389,8 @@ function renderMine() {
 
 function openMonth(month) {
   mineMonth = month;
-  $('pay-box').hidden = true;
+  closePayMenu();
+  closePaymentForm();
   loadReport();
 }
 
@@ -531,12 +570,16 @@ function renderToday(settings) {
 
 // ---------- Start ----------
 for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) $('weekdays').append(make('span', '', day));
-const isAndroid = /Android/i.test(navigator.userAgent);
-$('pay-apps').append(...PAY_APPS.map(([label, pkg, scheme]) => {
-  const link = make('a', '', label);
-  link.href = isAndroid ? 'intent://#Intent;package=' + pkg + ';scheme=' + scheme + ';end;' : scheme + '://';
-  return link;
-}));
+$('pay-now').onclick = event => {
+  event.stopPropagation();
+  const open = $('pay-menu').hidden;
+  $('pay-menu').hidden = !open;
+  $('pay-now').setAttribute('aria-expanded', String(open));
+  $('pay-upi-error').textContent = '';
+};
+document.addEventListener('click', event => {
+  if (!$('pay-menu').hidden && !event.target.closest('.pay-wrap')) closePayMenu();
+});
 $('pay-upi-form').onsubmit = event => {
   event.preventDefault();
   const value = $('pay-upi').value.trim();
@@ -551,8 +594,53 @@ $('pay-upi-form').onsubmit = event => {
   const month = mineMonth || newest || keyOf(new Date()).slice(0, 7);
   const report = reports[month];
   const due = report ? report.balance + (report.older || 0) : 0;
-  if (report && due > 0) location.href = upiUrl(value, report.upiName, due, month);
+  closePayMenu();
   render();
+  if (report && due > 0) location.href = 'upi://pay?' + upiQuery(value, report.upiName, due, month);
+};
+$('open-pay-form').onclick = () => {
+  const reports = load('reports', {});
+  const newest = Object.keys(reports).sort().pop();
+  const month = mineMonth || newest || keyOf(new Date()).slice(0, 7);
+  const report = reports[month];
+  const suggest = report ? Math.max(0, report.balance > 0 ? report.balance : report.balance + (report.older || 0)) : 0;
+  $('pay-amount').value = suggest > 0 ? String(Number.isInteger(suggest) ? suggest : suggest.toFixed(2)) : '';
+  $('pay-date').value = keyOf(new Date());
+  $('pay-month').value = month;
+  $('payment-status').textContent = '';
+  $('payment-status').classList.remove('bad');
+  $('payment-form').hidden = !$('payment-form').hidden;
+  if (!$('payment-form').hidden) $('pay-amount').focus();
+};
+$('cancel-payment').onclick = closePaymentForm;
+$('payment-form').onsubmit = async event => {
+  event.preventDefault();
+  const amount = Number($('pay-amount').value);
+  const date = $('pay-date').value;
+  const month = $('pay-month').value;
+  const status = $('payment-status');
+  if (!(amount > 0)) {
+    status.textContent = 'Enter a valid amount.';
+    status.classList.add('bad');
+    return;
+  }
+  $('save-payment').disabled = true;
+  status.classList.remove('bad');
+  status.textContent = 'Saving payment…';
+  try {
+    const report = await post({ action: 'pay', amount, date, month });
+    if (!report.months) throw new Error('NOT SAVED: the script needs the new version');
+    const reports = load('reports', {});
+    reports[report.month] = { ...report, loaded: Date.now() };
+    save('reports', reports);
+    mineMonth = report.month;
+    closePaymentForm();
+    render();
+  } catch (error) {
+    status.textContent = explain(error);
+    status.classList.add('bad');
+  }
+  $('save-payment').disabled = false;
 };
 $('yes').onclick = () => answer('y');
 $('no').onclick = () => answer('n');
