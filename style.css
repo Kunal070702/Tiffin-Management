@@ -26,7 +26,7 @@ small { display: block; color: var(--soft); font-size: .875rem; }
 
 /* The screen */
 .app { display: flex; flex-direction: column; max-width: 480px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; background: var(--card); }
-main, form { flex: 1; }
+.app > main, .app > form { flex: 1; }
 header { padding: calc(8px + env(safe-area-inset-top)) 20px 24px; background: var(--head); color: #fff; }
 .content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; }
 /* Chrome sizes the extension popup to its content */
@@ -85,8 +85,10 @@ nav button[aria-current] { color: var(--yes); font-weight: 600; box-shadow: inse
 .lid.blank { border-style: dashed; color: var(--soft); }
 
 /* My tiffins */
-#due-label { margin-top: 8px; color: var(--head-soft); }
+.due-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-top: 8px; }
+#due-label { color: var(--head-soft); }
 #due { font-size: 2.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; }
+.pay { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 44px; padding: 10px 18px; border-radius: 999px; background: var(--gold); color: #1d2721; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .meter { height: 8px; margin: 12px 0 8px; border-radius: 4px; background: rgb(255 255 255 / .22); overflow: hidden; }
 .meter i { display: block; width: 0; height: 100%; border-radius: 4px; background: var(--gold); }
 .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px; }
@@ -119,7 +121,11 @@ summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
 /* Settings */
 .setting { display: flex; align-items: center; gap: 16px; min-height: 56px; }
 .setting + .setting { border-top: 1px solid var(--line); padding-top: 16px; }
-#reminder, #link { min-height: 48px; padding: 8px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--card); }
+#reminder, #link, .upi-row input { min-height: 48px; padding: 8px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--card); }
 #link { width: 100%; }
+.upi-setting { flex-direction: column; align-items: stretch; gap: 8px; }
+.upi-row { display: flex; align-items: center; gap: 12px; }
+.upi-row input { flex: 1; min-width: 0; }
+#upi-status.bad { color: var(--no); }
 #setup .content { gap: 8px; }
 #setup-error { min-height: 1.4em; color: var(--no); font-size: .875rem; }

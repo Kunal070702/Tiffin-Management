@@ -21,6 +21,7 @@ const keyOf = date => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).forma
 const dateOf = key => new Date(key + 'T12:00:00Z');
 const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))));
 const WORDS = { y: 'Yes', n: 'No' };
+const UPI_RE = /^[\w.-]+@[\w.-]+$/;
 
 const VIEWS = ['today', 'mine', 'settings', 'setup'];
 let view = 'today';
@@ -81,6 +82,7 @@ function useLink(text) {
     save('first', '');
     save('total', null);
     save('reports', {});
+    save('upiId', '');
     save('notice', '');
   }
   save('settings', settings);
@@ -112,7 +114,12 @@ function explain(error) {
   if (/wrong key/.test(error.message)) return 'Your private link no longer works. Paste the new link in Settings.';
   if (/unknown name|no column/.test(error.message)) return 'Your name is not in the sheet.';
   if (/new version/.test(error.message)) return 'The Google script needs the new version.';
-  return 'The sheet had a problem.';
+  if (/cannot get reminders/.test(error.message)) return 'This browser cannot get reminders.';
+  if (/permission|UrlFetchApp|external_request/i.test(error.message)) {
+    return 'The script needs permission to send notifications. Run setup in Apps Script, then deploy a new version.';
+  }
+  const detail = error.message.replace(/^NOT SAVED:\s*/, '');
+  return detail ? 'The sheet had a problem: ' + detail : 'The sheet had a problem.';
 }
 
 async function send() {
@@ -255,6 +262,24 @@ function renderMine() {
   const isNewest = place < 1;
   $('due-label').textContent = due < 0 ? 'Paid in advance' : 'Left to pay' + (isNewest ? '' : ' up to this month');
   $('due').textContent = report ? rupees(Math.abs(due)) : '–';
+  const localUpi = load('upiId', '').trim();
+  const sheetUpi = ((report && report.upiId) || '').trim();
+  const upiId = localUpi || sheetUpi;
+  const showPay = !!report && due > 0 && UPI_RE.test(upiId);
+  $('pay-now').hidden = !showPay;
+  if (showPay) {
+    const note = 'Tiffin ' + format(dateOf(month + '-01'), { month: 'short', year: 'numeric' }) + ' - ' + load('settings', {}).name;
+    const upiParams = [
+      'pa=' + encodeURIComponent(upiId).replace(/%40/g, '@'),
+      'pn=' + encodeURIComponent(((report && report.upiName) || '').trim() || 'Tiffin'),
+      'am=' + encodeURIComponent(Number.isInteger(due) ? String(due) : due.toFixed(2)),
+      'cu=INR',
+      'tn=' + encodeURIComponent(note),
+    ].join('&');
+    $('pay-now').href = 'upi://pay?' + upiParams;
+  } else {
+    $('pay-now').removeAttribute('href');
+  }
   $('paid-bar').style.width = report && report.bill > 0 ? Math.min(100, 100 * report.paid / report.bill) + '%' : '0';
   $('paid-text').textContent = report ? rupees(report.paid) + ' paid of ' + rupees(report.bill) + ' this month' +
     (older > 0 ? ', and ' + rupees(older) + ' due from earlier months' : older < 0 ? ', and ' + rupees(-older) + ' paid extra earlier' : '') : '';
@@ -417,6 +442,13 @@ function render() {
     $('push-row').hidden = !canPush;
     $('push-state').textContent = remindersOn() ? 'On, morning and night' : 'Off';
     $('push-toggle').textContent = remindersOn() ? 'Turn off' : 'Turn on';
+    const localUpi = load('upiId', '');
+    $('upi-input').value = localUpi;
+    const latest = Object.values(load('reports', {})).pop();
+    const sheetUpi = ((latest && latest.upiId) || '').trim();
+    $('upi-hint').textContent = !localUpi && sheetUpi
+      ? 'Using sheet UPI ID (' + sheetUpi + '). Enter one here to override.'
+      : 'For the Pay now button in My tiffins';
   }
 }
 
@@ -487,7 +519,26 @@ $('notice-ok').onclick = () => { save('notice', ''); render(); };
 $('month').onclick = openMine;
 $('tab-mine').onclick = openMine;
 $('tab-today').onclick = () => { show(''); go('today'); };
-$('open-settings').onclick = () => { sayReminders(''); go('settings'); };
+$('open-settings').onclick = () => {
+  sayReminders('');
+  $('upi-status').textContent = '';
+  $('upi-status').classList.remove('bad');
+  go('settings');
+};
+$('upi-form').onsubmit = event => {
+  event.preventDefault();
+  const value = $('upi-input').value.trim();
+  const status = $('upi-status');
+  if (value && !UPI_RE.test(value)) {
+    status.textContent = 'Enter a valid UPI ID, like name@bank.';
+    status.classList.add('bad');
+    return;
+  }
+  save('upiId', value);
+  status.classList.remove('bad');
+  status.textContent = value ? 'UPI ID saved on this device.' : 'Device UPI ID cleared.';
+  render();
+};
 $('close-settings').onclick = () => go('today');
 $('close-setup').onclick = () => history.back();
 $('remind').onclick = turnOnReminders;

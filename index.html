@@ -80,8 +80,13 @@
           <h1 id="mine-title"></h1>
           <button id="later" class="icon" aria-label="Later month"><svg><use href="#i-right"/></svg></button>
         </div>
-        <p id="due-label"></p>
-        <p id="due"></p>
+        <div class="due-row">
+          <div>
+            <p id="due-label"></p>
+            <p id="due"></p>
+          </div>
+          <a id="pay-now" class="pay" hidden>Pay now</a>
+        </div>
         <div class="meter" aria-hidden="true"><i id="paid-bar"></i></div>
         <p id="paid-text"></p>
       </header>
@@ -135,6 +140,14 @@
         <div class="setting">
           <span class="grow"><b>Private link</b><small>Connects this device to your sheet</small></span>
           <button id="change" class="text">Change</button>
+        </div>
+        <div class="setting upi-setting">
+          <label for="upi-input"><b>UPI ID</b><small id="upi-hint">For the Pay now button in My tiffins</small></label>
+          <form id="upi-form" class="upi-row">
+            <input id="upi-input" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="name@bank">
+            <button class="text">Save</button>
+          </form>
+          <p id="upi-status" class="soft" role="status"></p>
         </div>
       </div>
     </main>
