@@ -22,6 +22,12 @@ const dateOf = key => new Date(key + 'T12:00:00Z');
 const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))));
 const WORDS = { y: 'Yes', n: 'No' };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
+const PAY_APPS = [
+  ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'gpay'],
+  ['PhonePe', 'com.phonepe.app', 'phonepe'],
+  ['Paytm', 'net.one97.paytm', 'paytmmp'],
+  ['BHIM', 'in.org.npci.upiapp', 'bhim'],
+];
 
 const VIEWS = ['today', 'mine', 'settings', 'setup'];
 let view = 'today';
@@ -229,8 +235,20 @@ async function loadReport() {
 function openMine() {
   if (view === 'mine') return;
   mineMonth = '';
+  $('pay-box').hidden = true;
   go('mine');
   loadReport();
+}
+
+function upiUrl(upiId, upiName, due, month) {
+  const note = 'Tiffin ' + format(dateOf(month + '-01'), { month: 'short', year: 'numeric' }) + ' - ' + load('settings', {}).name;
+  return 'upi://pay?' + [
+    'pa=' + encodeURIComponent(upiId).replace(/%40/g, '@'),
+    'pn=' + encodeURIComponent((upiName || '').trim() || 'Tiffin'),
+    'am=' + encodeURIComponent(Number.isInteger(due) ? String(due) : due.toFixed(2)),
+    'cu=INR',
+    'tn=' + encodeURIComponent(note),
+  ].join('&');
 }
 
 function lid(letter) {
@@ -265,20 +283,24 @@ function renderMine() {
   const localUpi = load('upiId', '').trim();
   const sheetUpi = ((report && report.upiId) || '').trim();
   const upiId = localUpi || sheetUpi;
-  const showPay = !!report && due > 0 && UPI_RE.test(upiId);
+  const hasUpi = UPI_RE.test(upiId);
+  const showPay = !!report && due > 0;
   $('pay-now').hidden = !showPay;
-  if (showPay) {
-    const note = 'Tiffin ' + format(dateOf(month + '-01'), { month: 'short', year: 'numeric' }) + ' - ' + load('settings', {}).name;
-    const upiParams = [
-      'pa=' + encodeURIComponent(upiId).replace(/%40/g, '@'),
-      'pn=' + encodeURIComponent(((report && report.upiName) || '').trim() || 'Tiffin'),
-      'am=' + encodeURIComponent(Number.isInteger(due) ? String(due) : due.toFixed(2)),
-      'cu=INR',
-      'tn=' + encodeURIComponent(note),
-    ].join('&');
-    $('pay-now').href = 'upi://pay?' + upiParams;
+  if (showPay && hasUpi) {
+    $('pay-now').href = upiUrl(upiId, report.upiName, due, month);
+    $('pay-now').onclick = null;
+    $('pay-box').hidden = true;
+  } else if (showPay) {
+    $('pay-now').href = '#pay-box';
+    $('pay-now').onclick = event => {
+      event.preventDefault();
+      $('pay-box').hidden = !$('pay-box').hidden;
+      $('pay-upi-error').textContent = '';
+    };
   } else {
     $('pay-now').removeAttribute('href');
+    $('pay-now').onclick = null;
+    $('pay-box').hidden = true;
   }
   $('paid-bar').style.width = report && report.bill > 0 ? Math.min(100, 100 * report.paid / report.bill) + '%' : '0';
   $('paid-text').textContent = report ? rupees(report.paid) + ' paid of ' + rupees(report.bill) + ' this month' +
@@ -329,6 +351,7 @@ function renderMine() {
 
 function openMonth(month) {
   mineMonth = month;
+  $('pay-box').hidden = true;
   loadReport();
 }
 
@@ -345,7 +368,7 @@ function renderCalendar(month, report) {
     if (days[key]) cell.append(lid(letter)); else cell.classList.add('none');
     if (canOpen) {
       cell.setAttribute('aria-label', [format(dateOf(key), { weekday: 'long', day: 'numeric', month: 'long' }),
-        WORDS[letter] || 'Not answered', letter === 'y' ? rupees(price) : '', time].filter(Boolean).join(', '));
+      WORDS[letter] || 'Not answered', letter === 'y' ? rupees(price) : '', time].filter(Boolean).join(', '));
       cell.onclick = () => { show(key); go('today'); };
     }
     cells.push(cell);
@@ -422,7 +445,7 @@ async function turnOffReminders() {
   const subscription = await worker.pushManager.getSubscription();
   if (!subscription) return;
   await subscription.unsubscribe(); // From here on nothing can reach this phone, even if the next line fails
-  await post({ action: 'unsubscribe', endpoint: subscription.endpoint }).catch(() => {});
+  await post({ action: 'unsubscribe', endpoint: subscription.endpoint }).catch(() => { });
 }
 
 // ---------- Screen ----------
@@ -508,6 +531,29 @@ function renderToday(settings) {
 
 // ---------- Start ----------
 for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) $('weekdays').append(make('span', '', day));
+const isAndroid = /Android/i.test(navigator.userAgent);
+$('pay-apps').append(...PAY_APPS.map(([label, pkg, scheme]) => {
+  const link = make('a', '', label);
+  link.href = isAndroid ? 'intent://#Intent;package=' + pkg + ';scheme=' + scheme + ';end;' : scheme + '://';
+  return link;
+}));
+$('pay-upi-form').onsubmit = event => {
+  event.preventDefault();
+  const value = $('pay-upi').value.trim();
+  if (!UPI_RE.test(value)) {
+    $('pay-upi-error').textContent = 'Enter a valid UPI ID, like name@bank.';
+    return;
+  }
+  $('pay-upi-error').textContent = '';
+  save('upiId', value);
+  const reports = load('reports', {});
+  const newest = Object.keys(reports).sort().pop();
+  const month = mineMonth || newest || keyOf(new Date()).slice(0, 7);
+  const report = reports[month];
+  const due = report ? report.balance + (report.older || 0) : 0;
+  if (report && due > 0) location.href = upiUrl(value, report.upiName, due, month);
+  render();
+};
 $('yes').onclick = () => answer('y');
 $('no').onclick = () => answer('n');
 $('clear').onclick = () => answer('c');
