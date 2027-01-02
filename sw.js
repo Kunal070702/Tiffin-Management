@@ -1,5 +1,5 @@
 // Web page only: lets the widget open with no internet.
-const CACHE = 'tiffin-6';
+const CACHE = 'tiffin-7';
 const FILES = ['./', 'app.js', 'style.css', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', event => {
 
 // Reminders. The message is empty, so the words are chosen here.
 self.addEventListener('push', event => {
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit' }).format(new Date()));
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
   event.waitUntil(self.registration.showNotification('The Tiffin Box', {
     body: hour < 17 ? 'Do you want tiffin today?' : 'Did you have tiffin today? Tap to save your answer.',
     icon: 'icon-192.png',

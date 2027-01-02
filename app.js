@@ -13,7 +13,7 @@ const dayOf = date => format(date, { day: 'numeric', month: 'short', year: 'nume
 const shortDay = date => format(date, { day: 'numeric', month: 'short' });
 const monthOf = date => format(date, { month: 'short', year: 'numeric' });
 const timeOf = date => format(date, { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
-const hourOf = date => Number(new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit' }).format(date));
+const hourOf = date => Number(new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', hourCycle: 'h23' }).format(date));
 const rupees = amount => (amount < 0 ? '-₹' : '₹') + Math.abs(amount).toLocaleString('en-IN');
 const tiffins = count => count + (count === 1 ? ' tiffin' : ' tiffins');
 // Days are written like 2026-12-24, the same as in the date picker and the script.
@@ -23,7 +23,7 @@ const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))
 const WORDS = { y: 'Yes', n: 'No', o: 'No tiffin' };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
 const PAY_APPS = [
-  ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'gpay'],
+  ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'tez'],
   ['PhonePe', 'com.phonepe.app', 'phonepe'],
   ['Paytm', 'net.one97.paytm', 'paytmmp'],
   ['BHIM', 'in.org.npci.upiapp', 'bhim'],
@@ -64,6 +64,11 @@ function make(tag, name, ...children) {
 // Today is always the first entry, so the phone's Back button leads there.
 function go(next) {
   if (next === view) return;
+  if (next !== 'today') closeCallMenu();
+  if (next !== 'mine') {
+    closePayMenu();
+    closePaymentForm();
+  }
   const state = history.state || {};
   if (next === 'today') {
     view = next;
@@ -122,7 +127,13 @@ async function post(params) {
     body: new URLSearchParams({ name: settings.name, key: settings.key, ...params }),
     signal: AbortSignal.timeout(40000),
   });
-  const result = await response.json();
+  const text = await response.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch (e) {
+    throw new Error('HTML_RESPONSE');
+  }
   if (!result.ok) throw new Error(result.message);
   return result;
 }
@@ -130,6 +141,7 @@ async function post(params) {
 function explain(error) {
   console.warn('Tiffin:', error);
   if (!navigator.onLine) return 'You are offline.';
+  if (error.message === 'HTML_RESPONSE') return 'The sheet script did not respond properly. Check Web app access is Anyone.';
   if (!/^NOT SAVED/.test(error.message)) return 'Could not reach the sheet.';
   if (/lock/i.test(error.message)) return 'The sheet is busy.';
   if (/wrong key/.test(error.message)) return 'Your private link no longer works. Paste the new link in Settings.';
@@ -308,9 +320,7 @@ function renderPayApps(upiId, upiName, due, month) {
     link.setAttribute('role', 'menuitem');
     link.href = hasUpi && isAndroid
       ? 'intent://pay?' + query + '#Intent;scheme=upi;package=' + pkg + ';action=android.intent.action.VIEW;end;'
-      : isAndroid
-        ? 'intent://#Intent;package=' + pkg + ';scheme=' + scheme + ';end;'
-        : scheme + '://';
+      : scheme + '://';
     link.onclick = closePayMenu;
     items.push(link);
   });
@@ -691,10 +701,21 @@ $('open-pay-form').onclick = () => {
   const newest = Object.keys(reports).sort().pop();
   const month = mineMonth || newest || keyOf(new Date()).slice(0, 7);
   const report = reports[month];
-  const suggest = report ? Math.max(0, report.balance > 0 ? report.balance : report.balance + (report.older || 0)) : 0;
+  const months = (report && report.months) || [];
+  const place = months.findIndex(m => m[0] === month);
+  let suggest = 0, targetMonth = month;
+  if (report) {
+    if (report.balance > 0) {
+      suggest = report.balance;
+    } else if ((report.older || 0) > 0 && place !== -1 && months[place + 1]) {
+      suggest = report.older;
+      targetMonth = months[place + 1][0];
+    }
+  }
   $('pay-amount').value = suggest > 0 ? String(Number.isInteger(suggest) ? suggest : suggest.toFixed(2)) : '';
   $('pay-date').value = keyOf(new Date());
-  $('pay-month').value = month;
+  $('pay-date').max = keyOf(new Date());
+  $('pay-month').value = targetMonth;
   $('payment-status').textContent = '';
   $('payment-status').classList.remove('bad');
   $('payment-form').hidden = !$('payment-form').hidden;
