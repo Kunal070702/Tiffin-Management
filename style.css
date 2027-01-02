@@ -158,6 +158,15 @@ body.popup :is(main, form) {
   color: var(--head-soft);
 }
 
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  margin-right: 6px;
+}
+
 .top h1 {
   font-size: 1.125rem;
   font-weight: 600;
