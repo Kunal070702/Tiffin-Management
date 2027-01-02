@@ -100,6 +100,14 @@
           <span class="lunch-label"><b>Lunch</b><small id="lunch-state">No (default)</small></span>
           <span class="lunch-pill" aria-hidden="true"></span>
         </button>
+        <div id="friend-row" class="friend-row" data-active="false">
+          <span class="lunch-label"><b>Order for friend?</b><small id="friend-state">0 (none)</small></span>
+          <div class="stepper" role="group" aria-label="Order for friend count">
+            <button id="friend-minus" type="button" aria-label="Decrease friend tiffins">−</button>
+            <span id="friend-count" aria-live="polite">0</span>
+            <button id="friend-plus" type="button" aria-label="Increase friend tiffins">+</button>
+          </div>
+        </div>
         <div class="line">
           <p id="status" role="status"></p>
           <button id="clear" class="text" hidden>Clear answer</button>
@@ -160,9 +168,8 @@
                 <button id="pay-copy-upi" class="text" type="button">Copy</button>
               </div>
               <div id="pay-apps" class="pay-apps"></div>
-              <p id="pay-upi-help" class="soft" hidden>Enter a UPI ID to open your payment apps with the amount filled in.</p>
               <form id="pay-upi-form" class="pay-upi-form">
-                <input id="pay-upi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="UPI ID (name@bank)">
+                <input id="pay-upi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="UPI ID (optional)">
                 <button class="solid" type="submit">Pay</button>
               </form>
               <p id="pay-upi-error" class="soft bad" role="alert"></p>

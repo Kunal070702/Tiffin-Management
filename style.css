@@ -497,6 +497,55 @@ nav button[aria-current] {
   transform: translateX(18px);
 }
 
+.friend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+}
+
+.friend-row[data-active=true] {
+  border-color: var(--yes);
+  background: var(--pale);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stepper button:disabled {
+  opacity: .35;
+}
+
+.stepper span {
+  min-width: 24px;
+  text-align: center;
+  font-weight: 700;
+}
+
 .line {
   display: flex;
   flex-wrap: wrap;
@@ -515,6 +564,12 @@ nav button[aria-current] {
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.text:disabled {
+  color: var(--soft);
+  opacity: .5;
+  text-decoration: none;
 }
 
 .solid {
@@ -681,10 +736,6 @@ nav button[aria-current] {
 
 #pay-upi-info {
   margin-bottom: 6px;
-}
-
-#pay-upi-help {
-  padding: 4px 6px 2px;
 }
 
 .pay-apps {

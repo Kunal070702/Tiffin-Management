@@ -19,14 +19,14 @@ const tiffins = count => count + (count === 1 ? ' tiffin' : ' tiffins');
 // Days are written like 2026-12-24, the same as in the date picker and the script.
 const keyOf = date => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(date);
 const dateOf = key => new Date(key + 'T12:00:00Z');
-const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))));
+const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.includes('_') ? tap.split('_')[1] : tap.slice(1))));
 const WORDS = { y: 'Yes', n: 'No', o: 'No tiffin' };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
 const PAY_APPS = [
-  ['Google Pay', 'com.google.android.apps.nbu.paisa.user'],
-  ['PhonePe', 'com.phonepe.app'],
-  ['Paytm', 'net.one97.paytm'],
-  ['BHIM', 'in.org.npci.upiapp'],
+  ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'gpay', 'gpay'],
+  ['PhonePe', 'com.phonepe.app', 'phonepe', 'phonepe'],
+  ['Paytm', 'net.one97.paytm', 'paytmmp', 'paytmmp'],
+  ['BHIM', 'in.org.npci.upiapp', 'upi', 'bhim'],
 ];
 
 const VIEWS = ['today', 'mine', 'settings', 'setup'];
@@ -104,6 +104,7 @@ function useLink(text) {
     save('queue', []);
     save('days', {});
     save('lunch', {});
+    save('friends', {});
     save('first', '');
     save('total', null);
     save('reports', {});
@@ -149,7 +150,7 @@ function explain(error) {
   if (/new version/.test(error.message)) return 'The Google script needs the new version.';
   if (/cannot get reminders/.test(error.message)) return 'This browser cannot get reminders.';
   if (/permission|UrlFetchApp|external_request/i.test(error.message)) {
-    return 'The script needs permission to send notifications. Run setup in Apps Script, then deploy a new version.';
+    return 'The script needs permission to send notifications. In Apps Script run setup (tick Select all permissions), then Deploy > Manage deployments > New version.';
   }
   const detail = error.message.replace(/^NOT SAVED:\s*/, '');
   return detail ? 'The sheet had a problem: ' + detail : 'The sheet had a problem.';
@@ -174,6 +175,7 @@ async function send() {
     if (!load('queue', []).length) {
       setDays(result.days || load('days', {}));
       save('lunch', result.lunch || {});
+      save('friends', result.friends || {});
     }
     if (result.phone !== undefined) save('phone', result.phone);
     save('first', result.first || '');
@@ -195,16 +197,22 @@ async function send() {
 }
 
 // ---------- Answers ----------
-// y is yes, n is no, o is no tiffin today, c clears dinner, l is lunch yes, u is lunch no
-function answer(letter) {
+// y is yes, n is no, o is no tiffin today, c clears dinner, l is lunch yes, u is lunch no, f is friend count
+function answer(letter, friendCount) {
   const now = new Date();
   const late = shown !== keyOf(now);
-  save('queue', [...load('queue', []), letter + now.getTime() + (late ? '@' + shown : '')]);
+  const stamp = letter === 'f' ? 'f' + friendCount + '_' + now.getTime() : letter + now.getTime();
+  save('queue', [...load('queue', []), stamp + (late ? '@' + shown : '')]);
   if (letter === 'l' || letter === 'u') {
     const lunch = load('lunch', {});
     if (letter === 'u') delete lunch[shown];
     else lunch[shown] = 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now);
     save('lunch', lunch);
+  } else if (letter === 'f') {
+    const friends = load('friends', {});
+    if (friendCount <= 0) delete friends[shown];
+    else friends[shown] = [friendCount, 'Answered ' + (late ? shortDay(now) + ', ' : '') + timeOf(now)];
+    save('friends', friends);
   } else {
     const days = load('days', {});
     if (letter === 'c') delete days[shown];
@@ -324,30 +332,27 @@ function renderPayApps(upiId, upiName, due, month) {
   $('pay-upi-info').hidden = !hasUpi;
   $('pay-upi-text').textContent = hasUpi ? upiId : '';
   $('pay-copy-upi').textContent = 'Copy';
-  $('pay-apps').hidden = !hasUpi;
-  $('pay-upi-help').hidden = hasUpi;
   $('pay-upi-form').hidden = hasUpi;
-  if (!hasUpi) {
-    $('pay-apps').replaceChildren();
-    return;
-  }
-  const query = upiQuery(upiId, upiName, due, month);
+  const query = hasUpi ? upiQuery(upiId, upiName, due, month) : '';
   const items = [];
-  const all = make('a', 'primary', 'All UPI apps');
-  all.href = 'upi://pay?' + query;
-  all.setAttribute('role', 'menuitem');
-  all.onclick = () => setTimeout(closePayMenu, 150);
-  items.push(all);
-  if (isAndroid) {
-    PAY_APPS.forEach(([label, pkg]) => {
-      const link = make('a', '', label);
-      link.setAttribute('role', 'menuitem');
-      link.href = 'intent://pay?' + query + '#Intent;scheme=upi;package=' + pkg +
-        ';action=android.intent.action.VIEW;end;';
-      link.onclick = () => setTimeout(closePayMenu, 150);
-      items.push(link);
-    });
+  if (hasUpi) {
+    const all = make('a', 'primary', 'All UPI apps');
+    all.href = 'upi://pay?' + query;
+    all.setAttribute('role', 'menuitem');
+    all.onclick = () => setTimeout(closePayMenu, 150);
+    items.push(all);
   }
+  PAY_APPS.forEach(([label, pkg, androidScheme, iosScheme]) => {
+    const link = make('a', '', label);
+    link.setAttribute('role', 'menuitem');
+    link.href = hasUpi && isAndroid
+      ? 'intent://pay?' + query + '#Intent;scheme=upi;package=' + pkg + ';action=android.intent.action.VIEW;end;'
+      : isAndroid
+        ? 'intent://#Intent;scheme=' + androidScheme + ';package=' + pkg + ';end;'
+        : iosScheme + '://';
+    link.onclick = () => setTimeout(closePayMenu, 150);
+    items.push(link);
+  });
   $('pay-apps').replaceChildren(...items);
 }
 
@@ -424,6 +429,8 @@ function renderMine() {
   // The bill
   const monthList = (report && report.months) || [];
   $('open-pay-form').hidden = !report || !monthList.length;
+  $('open-pay-form').disabled = !(due > 0);
+  if (!(due > 0)) closePaymentForm();
   if (report && monthList.length) {
     $('pay-month').replaceChildren(...monthList.map(([key, name]) => {
       const opt = make('option', '', name);
@@ -440,9 +447,14 @@ function renderMine() {
     line(due < 0 ? 'Paid in advance' : 'Left to pay', Math.abs(due), 'sum'),
   ] : []));
 
-  $('mine-days').replaceChildren(...(report ? report.days : []).map(([key, letter, price, time, lunch]) => {
-    const label = lunch ? (letter ? WORDS[letter] + ' + Lunch' : 'Lunch') : (WORDS[letter] || '–');
-    const note = letter ? time : (lunch ? 'Lunch ordered' : 'Not answered');
+  $('mine-days').replaceChildren(...(report ? report.days : []).map(([key, letter, price, time, lunch, fc]) => {
+    const extras = [];
+    if (lunch) extras.push('Lunch');
+    if (fc > 0) extras.push(fc + ' Friend');
+    const base = WORDS[letter] || '';
+    const label = base && extras.length ? base + ' + ' + extras.join(' + ')
+      : base ? base : extras.length ? extras.join(' + ') : '–';
+    const note = letter ? time : (lunch || fc > 0 ? 'Extra tiffin ordered' : 'Not answered');
     return make('li', '',
       make('span', '', format(dateOf(key), { weekday: 'short' }) + ' ' + format(dateOf(key), { day: 'numeric' })),
       make('span', '', label),
@@ -467,12 +479,15 @@ function renderCalendar(month, report) {
     const key = month + '-' + String(d).padStart(2, '0');
     const canOpen = !!report && key >= open && key <= today;
     const cell = make(canOpen ? 'button' : 'div', key === today ? 'now' : '', String(d));
-    const [, letter, price, time, lunch] = days[key] || [];
+    const [, letter, price, time, lunch, fc] = days[key] || [];
     if (days[key]) cell.append(lid(letter)); else cell.classList.add('none');
-    if (lunch) cell.append(make('em', 'lunch-dot', '+L'));
+    const tags = [];
+    if (lunch) tags.push('+L');
+    if (fc > 0) tags.push('+' + fc + 'F');
+    if (tags.length) cell.append(make('em', 'lunch-dot', tags.join(' ')));
     if (canOpen) {
       cell.setAttribute('aria-label', [format(dateOf(key), { weekday: 'long', day: 'numeric', month: 'long' }),
-      WORDS[letter] || 'Not answered', lunch ? 'Lunch ordered' : '', price > 0 ? rupees(price) : '', time].filter(Boolean).join(', '));
+      WORDS[letter] || 'Not answered', lunch ? 'Lunch ordered' : '', fc > 0 ? fc + ' for friend' : '', price > 0 ? rupees(price) : '', time].filter(Boolean).join(', '));
       cell.onclick = () => { show(key); go('today'); };
     }
     cells.push(cell);
@@ -636,6 +651,15 @@ function renderToday(settings) {
   $('lunch-state').textContent = lunchWaiting ? (lunchNote ? 'Yes, saving…' : 'No, saving…')
     : lunchNote ? 'Yes · ' + lunchNote.replace('Answered ', '') : 'No (default)';
 
+  const [friendCount, friendNote] = load('friends', {})[shown] || [0, ''];
+  const friendWaiting = queue.some(tap => tap[0] === 'f' && dayOfTap(tap) === shown);
+  $('friend-row').dataset.active = String(friendCount > 0);
+  $('friend-count').textContent = String(friendCount);
+  $('friend-minus').disabled = friendCount <= 0;
+  $('friend-plus').disabled = friendCount >= 20;
+  $('friend-state').textContent = friendWaiting ? friendCount + ', saving…'
+    : friendCount > 0 ? friendCount + ' · ' + friendNote.replace('Answered ', '') : '0 (none)';
+
   // Not for the first try: it nearly always works
   $('trouble').hidden = !problem;
   $('trouble-text').textContent = problem + (queue.length
@@ -773,6 +797,14 @@ $('yes').onclick = () => answer('y');
 $('no').onclick = () => answer('n');
 $('off').onclick = () => answer('o');
 $('lunch').onclick = () => answer(load('lunch', {})[shown] ? 'u' : 'l');
+$('friend-minus').onclick = () => {
+  const current = (load('friends', {})[shown] || [0])[0];
+  if (current > 0) answer('f', current - 1);
+};
+$('friend-plus').onclick = () => {
+  const current = (load('friends', {})[shown] || [0])[0];
+  if (current < 20) answer('f', current + 1);
+};
 $('clear').onclick = () => answer('c');
 $('date').onclick = () => $('picker').showPicker();
 $('picker').onchange = () => show($('picker').value);
