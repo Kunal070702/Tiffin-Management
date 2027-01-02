@@ -20,7 +20,7 @@ const tiffins = count => count + (count === 1 ? ' tiffin' : ' tiffins');
 const keyOf = date => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(date);
 const dateOf = key => new Date(key + 'T12:00:00Z');
 const dayOfTap = tap => tap.split('@')[1] || keyOf(new Date(Number(tap.slice(1))));
-const WORDS = { y: 'Yes', n: 'No' };
+const WORDS = { y: 'Yes', n: 'No', o: 'No tiffin' };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
 const PAY_APPS = [
   ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'gpay'],
@@ -164,7 +164,7 @@ async function send() {
 }
 
 // ---------- Answers ----------
-// y is yes, n is no, c clears the day
+// y is yes, n is no, o is no tiffin today, c clears the day
 function answer(letter) {
   const now = new Date();
   const late = shown !== keyOf(now);
@@ -293,7 +293,7 @@ function renderPayApps(upiId, upiName, due, month) {
 
 function lid(letter) {
   const element = make('span', 'lid ' + (letter || 'blank'));
-  if (letter) element.innerHTML = '<svg><use href="#i-' + (letter === 'y' ? 'yes' : 'no') + '"/></svg>';
+  if (letter) element.innerHTML = '<svg><use href="#i-' + (letter === 'y' ? 'yes' : letter === 'n' ? 'no' : 'off') + '"/></svg>';
   return element;
 }
 
@@ -532,6 +532,7 @@ function renderToday(settings) {
   const [letter, note] = days[shown] || ['', ''];
   $('yes').setAttribute('aria-pressed', letter === 'y');
   $('no').setAttribute('aria-pressed', letter === 'n');
+  $('off').setAttribute('aria-pressed', letter === 'o');
   $('clear').hidden = !letter || !load('canClear', false);
 
   const queue = load('queue', []);
@@ -644,6 +645,7 @@ $('payment-form').onsubmit = async event => {
 };
 $('yes').onclick = () => answer('y');
 $('no').onclick = () => answer('n');
+$('off').onclick = () => answer('o');
 $('clear').onclick = () => answer('c');
 $('date').onclick = () => $('picker').showPicker();
 $('picker').onchange = () => show($('picker').value);

@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1f6b45" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1b4a33" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#1b365d" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#132642" media="(prefers-color-scheme: dark)">
   <meta name="referrer" content="no-referrer">
   <meta name="apple-mobile-web-app-title" content="The Tiffin Box">
   <title>The Tiffin Box</title>
@@ -22,6 +22,9 @@
     </symbol>
     <symbol id="i-no" viewBox="0 0 24 24">
       <path d="M7 7l10 10M17 7L7 17" />
+    </symbol>
+    <symbol id="i-off" viewBox="0 0 24 24">
+      <path d="M5 12h14" />
     </symbol>
     <symbol id="i-down" viewBox="0 0 24 24">
       <path d="M7 10l5 5 5-5" />
@@ -74,6 +77,9 @@
               <use href="#i-no" />
             </svg>No</button>
         </div>
+        <button id="off" class="off-btn" aria-pressed="false"><svg>
+            <use href="#i-off" />
+          </svg>No tiffin today</button>
         <div class="line">
           <p id="status" role="status"></p>
           <button id="clear" class="text" hidden>Clear answer</button>
