@@ -40,6 +40,19 @@ let shown = '';  // The day on the screen now
 let mineMonth = ''; // The month on the My tiffins page, or empty for the newest
 let mineProblem = '';
 
+function applyTheme() {
+  const mode = load('theme', '');
+  const root = document.documentElement;
+  if (mode === 'light' || mode === 'dark') root.dataset.theme = mode;
+  else delete root.dataset.theme;
+  const dark = mode === 'dark' || (!mode && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+    m.content = dark ? '#000000' : '#1c2430';
+  });
+}
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
 function make(tag, name, ...children) {
   const element = document.createElement(tag);
   if (name) element.className = name;
@@ -501,6 +514,11 @@ function render() {
   if (now === 'mine') renderMine();
   if (now === 'settings') {
     $('who').textContent = settings.name;
+    const mode = load('theme', '');
+    $('theme-state').textContent = mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark (black)' : 'Follows device';
+    $('theme-pick').querySelectorAll('button').forEach(btn => {
+      btn.setAttribute('aria-pressed', btn.dataset.themePick === mode);
+    });
     $('push-row').hidden = !canPush;
     $('push-state').textContent = remindersOn() ? 'On, morning and night' : 'Off';
     $('push-toggle').textContent = remindersOn() ? 'Turn off' : 'Turn on';
@@ -660,6 +678,13 @@ $('open-settings').onclick = () => {
   $('upi-status').textContent = '';
   $('upi-status').classList.remove('bad');
   go('settings');
+};
+$('theme-pick').onclick = event => {
+  const btn = event.target.closest('button[data-theme-pick]');
+  if (!btn) return;
+  save('theme', btn.dataset.themePick);
+  applyTheme();
+  render();
 };
 $('upi-form').onsubmit = event => {
   event.preventDefault();
